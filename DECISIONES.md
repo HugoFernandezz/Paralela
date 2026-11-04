@@ -431,7 +431,10 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] A4: validar el generador (`-g` con `-d`) y el CSV; hacer la calibración y elegir los tamaños pequeño, mediano y grande.
 - [x] Derivación con acceso por filas (decisión 14).
 - [x] A4: medición secuencial de referencia (5 repeticiones, mediana) en los tres tamaños. Medianas: 0,874 s, 5,408 s y 5,160 s, con una dispersión menor del 0,3 %.
-- [ ] A5: validar el sistema del enunciado, la agrupación de términos, la nueva derivación (salida igual que antes y tiempo menor) y el barrido `referencia_sistemas`.
+- [x] A5: validar el sistema del enunciado, la agrupación de términos, la nueva derivación (salida igual que antes y tiempo menor) y el barrido `referencia_sistemas`.
+  - La derivación del caso grande baja de 0,45 s a 0,163 s, y la salida es idéntica a la anterior.
+  - Jacobiano con K = 4, N = 300, M = 3000 y P = 250: mediana de 5,496 s, frente a 5,408 s con K = 1 y P = 1000 (el mismo trabajo).
+- [ ] Cerrar la Parte A (lo decide el alumno) antes de empezar B1.
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.
