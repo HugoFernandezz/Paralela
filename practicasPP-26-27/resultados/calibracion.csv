@@ -1,0 +1,4 @@
+entrada,modo,hilos,bloque,N,K,M,P,s,semilla,monomios_gradiente,t_entrada,t_derivacion,t_paso3
+generado,0,1,256,100,1,1000,200,4,7,4000,0.001919,0.002729,0.186010
+generado,0,1,256,300,1,3000,20,4,7,12000,0.003465,0.017108,0.108563
+generado,0,1,256,1000,1,10000,5,4,7,40000,0.032032,0.446607,0.257763
