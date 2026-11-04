@@ -4,6 +4,9 @@
 # Cada ejecución del programa añade una fila al CSV con -c (decisión 12), y
 # este script repite cada configuración las veces indicadas.
 
+# Punto decimal en sort y awk: luna está en español y usaría la coma
+export LC_ALL=C
+
 EJECUTABLE=./fichero_ejecutable
 DIR_RESULTADOS=resultados
 SEMILLA=7		# la misma en todas las medidas: los casos son reproducibles
@@ -16,6 +19,26 @@ medir() {
 	for ((r = 1; r <= reps; r++)); do
 		$EJECUTABLE -g $n,$k,$m,$p,$VARS_POR_MONOMIO,$SEMILLA -m $modo -t $hilos -c $csv > /dev/null || exit 1
 	done
+}
+
+# mediana CSV
+# Agrupa las filas por configuración (modo, hilos, bloque, N, K, M, P) y
+# escribe para cada una el número de repeticiones y el mínimo, la mediana y
+# el máximo de t_paso3 (columna 14). El mínimo y el máximo muestran la dispersión.
+mediana() {
+	echo "modo,hilos,bloque,N,K,M,P,repeticiones,min_t_paso3,mediana_t_paso3,max_t_paso3"
+	tail -n +2 "$1" | sort -t, -k2,2n -k3,3n -k4,4n -k5,5n -k6,6n -k7,7n -k8,8n -k14,14g | awk -F, '
+		function emitir() {
+			if (n == 0) return
+			m = (n % 2) ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2
+			printf "%s,%d,%.6f,%.6f,%.6f\n", clave, n, v[1], m, v[n]
+		}
+		{
+			k = $2 "," $3 "," $4 "," $5 "," $6 "," $7 "," $8
+			if (k != clave) { emitir(); clave = k; n = 0 }
+			v[++n] = $14
+		}
+		END { emitir() }'
 }
 
 mkdir -p $DIR_RESULTADOS
@@ -32,8 +55,20 @@ case "$1" in
 		medir $CSV 1    0    1     1000 1 10000 5
 		cat $CSV
 		;;
+	referencia)
+		# Tiempos secuenciales de referencia (fase A4): 5 repeticiones de los
+		# tamaños pequeño (gradiente en caché), mediano (en el límite de la L3
+		# de un socket) y grande (no cabe en caché). Unos 2 minutos en total.
+		CSV=$DIR_RESULTADOS/referencia_secuencial.csv
+		rm -f $CSV
+		#     csv  reps modo hilos N    K M     P
+		medir $CSV 5    0    1     100  1 1000  1000
+		medir $CSV 5    0    1     300  1 3000  1000
+		medir $CSV 5    0    1     1000 1 10000 100
+		mediana $CSV | tee $DIR_RESULTADOS/referencia_secuencial_mediana.csv
+		;;
 	*)
-		echo "Uso: $0 calibracion"
+		echo "Uso: $0 calibracion|referencia"
 		exit 1
 		;;
 esac

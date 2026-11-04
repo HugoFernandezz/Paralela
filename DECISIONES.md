@@ -305,6 +305,32 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 
 ---
 
+## Tamaños de referencia (fase A4)
+
+**Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
+
+| Caso | Gradiente | Paso 3 por punto | Por iteración (monomio × variable) | Derivación |
+|---|---|---|---|---|
+| N=100, M=10³ | 1,6 MB | 0,93 ms | 2,3 ns | 0,003 s |
+| N=300, M=3·10³ | 14 MB | 5,4 ms | 1,5 ns | 0,017 s |
+| N=1000, M=10⁴ | 160 MB | 51,6 ms | 1,3 ns | 0,45 s |
+
+Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
+
+**Tamaños elegidos** (barrido `referencia` de `example_run.sh`):
+
+| Tamaño | Caso | Tiempo esperado | Gradiente |
+|---|---|---|---|
+| Pequeño | N=100, M=10³, P=1000 | ~0,9 s | cabe en caché |
+| Mediano | N=300, M=3·10³, P=1000 | ~5,4 s | en el límite de la L3 de un socket (15 MB) |
+| Grande | N=1000, M=10⁴, P=100 | ~5,2 s | 160 MB, no cabe |
+
+**Observaciones.**
+- En un solo hilo, el caso grande no va más lento por iteración: lee unos 3 GB/s, por debajo del ancho de banda de memoria. Con 12 hilos podría dejar de ser así; está por ver en B1.
+- Con un hilo por punto, P = 100 da muy pocos hilos a la GPU. Puede que en B2 haya que barrer P o repartir por pares punto-derivada.
+
+---
+
 ## Detalles menores de A3
 
 - **Resultado.** `resultado[P·K·N]`, con un punto por fila: `resultado[p*K*N + k*N + j]` = ∂fₖ/∂xⱼ en el punto p. `ejecucion_CPU()` lo reserva y lo devuelve, como sugería la plantilla, y `main` lo libera.
@@ -352,7 +378,8 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 - [x] A2: validar en luna los pasos 1 y 2 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y una función constante.
 - [x] A3: en `main.cpp`, comprobar el modo antes de leer el fichero.
 - [x] A3: validar en luna el paso 3 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y `casos/evaluacion.txt`.
-- [ ] A4: validar el generador (`-g` con `-d`) y el CSV; hacer la calibración y elegir los tamaños pequeño, mediano y grande.
+- [x] A4: validar el generador (`-g` con `-d`) y el CSV; hacer la calibración y elegir los tamaños pequeño, mediano y grande.
+- [ ] Opcional: la derivación recorre `f->exp` con salto N (bucle de variables por fuera y de monomios por dentro), y tarda 0,45 s en el caso grande. Recorriéndolo por filas debería bajar; importa porque es la parte secuencial (Amdahl).
 - [ ] A4: medición secuencial de referencia (5 repeticiones, mediana) en los tres tamaños.
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
