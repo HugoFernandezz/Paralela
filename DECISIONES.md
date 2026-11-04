@@ -22,6 +22,8 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 6 | A1 | Tamaño del problema | C: P puntos × N variables × M monomios |
 | 7 | A1 | Sistemas de ecuaciones | A: diseño para K funciones desde el principio |
 | 8 | A2 | Cómo se guarda el gradiente o Jacobiano (pasos 1 y 2) | A: explícito, en otro `Polinomios` con K·N polinomios |
+| 9 | A3 | Cálculo de las potencias xᵉ | A: multiplicación repetida |
+| 10 | A3 | Orden de los bucles del paso 3 | A: punto → derivada → monomio |
 
 ---
 
@@ -208,6 +210,61 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 
 ---
 
+## Decisión 9. Cómo se calculan las potencias xᵉ al evaluar un monomio (fase A3)
+
+**Contexto.** Es la operación más repetida del paso 3. Además decide si la CPU y la GPU hacen exactamente las mismas operaciones, lo que afecta a la validación.
+
+**Opciones.**
+- **A. Multiplicación repetida**, sin hacer nada para los exponentes 0.
+  - A favor: es lo más simple, rápido con exponentes pequeños y se escribe igual en la CPU y en la GPU.
+  - En contra: el coste crece con el exponente.
+- **B. `pow()` / `powf()`.**
+  - A favor: el coste no depende del exponente.
+  - En contra: cada llamada cuesta decenas de ciclos. En la GPU se calcula con logaritmo y exponencial (`powf(3, 2)` puede dar 8,999999), así que la CPU y la GPU diferirían más.
+- **C. Tabla de potencias por punto.**
+  - A favor: no se repiten multiplicaciones.
+  - En contra: necesita memoria auxiliar por punto y por hilo, que en CUDA acaba en memoria local, que es lenta. Además es más código.
+
+**Recomendada:** A. **Elegida: A.**
+
+**Consecuencias.**
+- `valor_monomio()` es `static inline` en `fichero_common.h`, para que el compilador la integre en el bucle tanto en la versión secuencial como en la OpenMP.
+- El generador de A4 usará exponentes pequeños, también para que las potencias no desborden un `float`.
+
+---
+
+## Decisión 10. Orden de los bucles del paso 3 (fase A3)
+
+**Contexto.** La versión OpenMP será una copia de esta función con directivas. Además, el orden de los bucles decide si el gradiente se lee de memoria una vez o P veces.
+
+**Opciones.**
+- **A. Punto → derivada → monomio:** para cada punto se evalúa el gradiente entero.
+  - A favor: traduce directamente el método, cada resultado lo calcula una sola acumulación escalar, y el anidamiento puntos × derivadas sale directamente.
+  - En contra: el gradiente se recorre entero para cada punto. Si no cabe en la caché (15 MB de L3 por socket), el cálculo queda limitado por el ancho de banda de memoria.
+- **B. Derivada → monomio → punto:** cada monomio se lee una vez y se aplica a todos los puntos.
+  - A favor: el gradiente se lee una sola vez.
+  - En contra: ahora son los puntos los que se releen, y el código se aleja del método. Además, repartir los monomios entre hilos exige reducir sobre arrays.
+
+**Recomendada:** A. **Elegida: A.**
+
+**Consecuencias.**
+- Que el cálculo se vuelva limitado por memoria con gradientes grandes es material para el análisis de B1 (memoria frente a cómputo).
+- El intercambio de bucles o el *tiling* quedan como optimización medible para más adelante.
+
+---
+
+## Detalles menores de A3
+
+- **Resultado.** `resultado[P·K·N]`, con un punto por fila: `resultado[p*K*N + k*N + j]` = ∂fₖ/∂xⱼ en el punto p. `ejecucion_CPU()` lo reserva y lo devuelve, como sugería la plantilla, y `main` lo libera.
+- **Modos.**
+  - El modo se comprueba antes de leer el fichero.
+  - Los modos 1 y 2 avisan de que están pendientes hasta la parte B.
+- **Tiempos.** `Time` pasa a llamarse `Tiempo de evaluacion (paso 3)` y mide solo el paso 3.
+- **Impresión del paso 3 (con `-d`).** Una línea por punto y función: `∇f(1, 2, 3) = (8, 15, 8)`. Los resultados se imprimen sumando 0.0, para que un −0 (por ejemplo, −1·0) salga como `0`.
+- **Caso nuevo `casos/evaluacion.txt`.** Exponentes mayores que 1, constantes, una variable ausente, coordenadas nulas, negativas y decimales, y tres puntos. Los resultados esperados están calculados a mano en los comentarios.
+
+---
+
 ## Detalles menores de A1 (sin alternativas que cambien el diseño)
 
 - **Opciones nuevas de `main.cpp`.**
@@ -239,7 +296,10 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 - [x] Validar en luna que la plantilla compila y se ejecuta (fase A0).
 - [x] Validar en luna que un kernel mínimo compilado con nvcc 12.6 corre con el driver 535 (fase A0).
 - [x] A1: validar en luna la lectura e impresión de `casos/enunciado.txt` y `casos/prueba_lectura.txt`, y los mensajes de error.
-- [ ] A1: confirmar que `make` no da avisos en `main.cpp` ni en `fichero_common.cpp` (no se pegó la salida de `make`).
-- [ ] A2: validar en luna los pasos 1 y 2 con `casos/enunciado.txt` y `casos/prueba_lectura.txt`.
-- [ ] A3: en `main.cpp`, comprobar el modo antes de leer el fichero (ahora `-m 7` lee el fichero antes de dar el error).
+- [x] A1: confirmar que `make` no da avisos en `main.cpp` ni en `fichero_common.cpp`. Hecho: "sin avisos".
+- [x] A2: validar en luna los pasos 1 y 2 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y una función constante.
+- [x] A3: en `main.cpp`, comprobar el modo antes de leer el fichero.
+- [ ] A3: validar en luna el paso 3 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y `casos/evaluacion.txt`.
+- [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
+- [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.

@@ -1,6 +1,7 @@
 #ifndef _FICHERO_CPU_H_
 #define _FICHERO_CPU_H_
+#include "definitions.h"
 
-//type_data *ejecucions_CPU(TYPE_DATA c);
+type_data *ejecucion_CPU(const Polinomios *g, const Puntos *pts);
 
 #endif

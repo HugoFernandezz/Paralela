@@ -49,6 +49,11 @@ typedef struct {
 #define MAX_CADENA 1024
 #define MAX_LINE 16384
 
+// Modos de ejecución (opción -m de main.cpp)
+#define MODO_SECUENCIAL 0
+#define MODO_OPENMP 1
+#define MODO_GPU 2
+
 // Valores por defecto de las opciones -t y -b de main.cpp
 #define HILOS_POR_DEFECTO 1
 #define TAM_BLOQUE_POR_DEFECTO 256

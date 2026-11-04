@@ -369,6 +369,29 @@ void imprimir_paso2(const Polinomios *f, const Polinomios *g)
 	}
 }
 
+// PASO 3: el gradiente evaluado en cada punto, como en el enunciado:
+//     ∇f(1, 2, 3) = (8, 15, 8)
+// Con varias funciones, una línea por función y punto: ∇f1(...), ∇f2(...)
+void imprimir_paso3(const Polinomios *f, const Puntos *pts, const type_data *resultado)
+{
+	TYPE_DATA N = f->num_variables, K = f->num_polinomios, p, k, j;
+
+	printf("PASO 3. Evaluación en %s\n", pts->num_puntos == 1 ? "el punto" : "los puntos");
+	for (p = 0; p < pts->num_puntos; p++)
+		for (k = 0; k < K; k++) {
+			printf("∇");
+			imprimir_nombre_funcion(k, K);
+			printf("(");
+			for (j = 0; j < N; j++)
+				printf("%s%g", j == 0 ? "" : ", ", (double) pts->coord[p * N + j]);
+			printf(") = (");
+			// + 0.0 convierte un -0 (por ejemplo, -1 * 0) en 0 al imprimir
+			for (j = 0; j < N; j++)
+				printf("%s%g", j == 0 ? "" : ", ", (double) resultado[p * K * N + k * N + j] + 0.0);
+			printf(")\n");
+		}
+}
+
 // Las K funciones de entrada, una por línea: f = 3*x*y + 4*y*z + 2*x + 5
 void imprimir_funciones(const Polinomios *f)
 {

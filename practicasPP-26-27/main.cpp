@@ -29,9 +29,10 @@ int main (int argc, char **argv){
 	const char *fichero = NULL;
 	Polinomios funciones, derivadas;
 	Puntos puntos;
-	double time_init, time_end, tiempo_lectura, tiempo_derivacion;
+	type_data *resultado = NULL;
+	double time_init, time_end = 0, tiempo_lectura, tiempo_derivacion;
 
-	mode = 0; //SEQUENTIAL MODE
+	mode = MODO_SECUENCIAL;
 	th = HILOS_POR_DEFECTO;
 	blockSize = TAM_BLOQUE_POR_DEFECTO;
 	// Cada opción es una letra precedida de '-'. Las opciones -f, -m, -t y -b
@@ -79,6 +80,11 @@ int main (int argc, char **argv){
 		mostrar_uso(argv[0]);
 		return 1;
 	}
+	// El modo se comprueba antes de leer, para no cargar un fichero grande en balde
+	if (mode > MODO_GPU) {
+		fprintf(stderr, "Wrong mode type: %lu.  Use -h for help.\n", mode);
+		return 1;
+	}
 
 	// La lectura se mide aparte: no forma parte del cálculo que se paraleliza
 	time_init = wtime();
@@ -108,38 +114,41 @@ int main (int argc, char **argv){
 		imprimir_paso2(&funciones, &derivadas);
 	}
 
+	// PASO 3: evaluación de las derivadas en los puntos. Es lo que se paraleliza,
+	// y "Tiempo de evaluacion" mide solo esta parte.
 	switch (mode) {
-		case 0:
+		case MODO_SECUENCIAL:
 			printf("\nEJECUCION ALGORITHM SEQUENTIAL MODE...\n");
-                        printf("********************************************************\n");
+			printf("********************************************************\n");
 			time_init = wtime();
-			//resultao = ejecucion_CPU(.....);
+			resultado = ejecucion_CPU(&derivadas, &puntos);
 			time_end = wtime() - time_init;
-                        break;
-		case 1:
+			break;
+		case MODO_OPENMP:
 			printf("\nEJECUCION ALGORITHM OPEN-MP MODE (%lu hilos)...\n", th);
 			printf("*************************************\n");
 			//omp_set_num_threads(th); //aqui o dentro de la funcion
 			time_init = wtime();
 			//resultado = ejecucion_OMP(....th);
 			time_end = wtime() - time_init;
+			printf("Pendiente: la version OpenMP se implementa en la parte B\n");
 			break;
-		case 2:
+		case MODO_GPU:
 			printf("\n EJECUCION AlGORITHM GPU MODE (bloques de %lu hilos)...\n", blockSize);
 			printf("*************************************\n");
 			time_init = wtime();
 			//resultado = ejecucion_GPU(datos, blocksize..........
 			time_end = wtime() - time_init;
+			printf("Pendiente: la version CUDA se implementa en la parte B\n");
 			break;
-	  	default:
-      			fprintf(stderr, "Wrong mode type: %lu.  Use -h for help.\n", mode);
-			liberar_polinomios(&funciones);
-			liberar_polinomios(&derivadas);
-			liberar_puntos(&puntos);
-			return 1;
 	}
-	printf("\nTime: %f seg\n",time_end);
+	if (data_print && resultado != NULL) {
+		printf("\n");
+		imprimir_paso3(&funciones, &puntos, resultado);
+	}
+	printf("\nTiempo de evaluacion (paso 3): %f seg\n", time_end);
 
+	free(resultado);
 	liberar_polinomios(&funciones);
 	liberar_polinomios(&derivadas);
 	liberar_puntos(&puntos);

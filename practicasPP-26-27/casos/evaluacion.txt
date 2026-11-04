@@ -1,0 +1,36 @@
+# Prueba del paso 3: exponentes mayores que 1, constantes, una variable que
+# no aparece (z en f2) y coordenadas nulas, negativas y decimales.
+#
+#   f1 = x^3*y^2 - 2*x*z + 4*z^2 - 7
+#   f2 = 5*y^4 + 0.5*x - 1
+#
+# Derivadas (pasos 1 y 2):
+#   ∇f1 = (3*x^2*y^2 - 2*z, 2*x^3*y, -2*x + 8*z)
+#   ∇f2 = (0.5, 20*y^3, 0)
+#
+# Resultados esperados (paso 3), calculados a mano:
+#   ∇f1(1, 2, 3)     = (3*1*4 - 6,  2*1*2,  -2 + 24)   = (6, 4, 22)
+#   ∇f2(1, 2, 3)     = (0.5,  20*8,  0)                = (0.5, 160, 0)
+#   ∇f1(0, 0, 0)     = (0, 0, 0)
+#   ∇f2(0, 0, 0)     = (0.5, 0, 0)
+#   ∇f1(-1, 0.5, -2) = (3*1*0.25 + 4,  2*(-1)*0.5,  2 - 16) = (4.75, -1, -14)
+#   ∇f2(-1, 0.5, -2) = (0.5,  20*0.125,  0)                  = (0.5, 2.5, 0)
+#
+# N y K
+3 2
+# M_1 y M_2
+4 3
+# f1: coeficiente y exponentes de x, y, z
+1     3 2 0
+-2    1 0 1
+4     0 0 2
+-7    0 0 0
+# f2
+5     0 4 0
+0.5   1 0 0
+-1    0 0 0
+# P y los puntos
+3
+1    2    3
+0    0    0
+-1   0.5  -2

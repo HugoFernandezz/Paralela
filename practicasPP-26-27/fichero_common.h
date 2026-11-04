@@ -26,5 +26,23 @@ extern void imprimir_funciones(const Polinomios *f);
 extern void imprimir_puntos(const Puntos *pts);
 extern void imprimir_paso1(const Polinomios *f, const Polinomios *g);
 extern void imprimir_paso2(const Polinomios *f, const Polinomios *g);
+extern void imprimir_paso3(const Polinomios *f, const Puntos *pts, const type_data *resultado);
+
+// Valor del monomio r de p en el punto x: coef · x_1^e_1 · ... · x_N^e_N.
+// Las potencias se calculan multiplicando (decisión 9), así que los exponentes
+// 0 no cuestan nada. Está aquí, como static inline, para que el compilador la
+// integre en el bucle del paso 3 tanto en la versión secuencial como en la OpenMP.
+static inline type_data valor_monomio(const Polinomios *p, TYPE_DATA r, const type_data *x)
+{
+	TYPE_DATA N = p->num_variables, l;
+	const int *e = &p->exp[r * N];
+	type_data valor = p->coef[r];
+	int t;
+
+	for (l = 0; l < N; l++)
+		for (t = 0; t < e[l]; t++)
+			valor *= x[l];
+	return valor;
+}
 
 #endif /* COMMON_H_ */
