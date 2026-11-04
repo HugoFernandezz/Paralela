@@ -26,6 +26,8 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 10 | A3 | Orden de los bucles del paso 3 | A: punto → derivada → monomio |
 | 11 | A4 | Dónde vive el generador de casos | A: opción `-g` del ejecutable, genera en memoria |
 | 12 | A4 | Repeticiones y CSV | A: una fila por ejecución, el script repite |
+| 13 | A5 | Términos semejantes en la entrada | B: agruparlos al leer un fichero |
+| 14 | A5 | Derivación lenta (acceso con salto N) | A: recorrer `exp` por filas |
 
 ---
 
@@ -305,6 +307,54 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 
 ---
 
+## Decisión 13. Términos semejantes en la entrada (fase A5)
+
+**Contexto.** En el sistema del enunciado, la segunda ecuación contiene "2x" dos veces. El resultado numérico es el mismo se agrupen o no (2 + 2 = 4), pero cambia lo que se imprime en los pasos 1 y 2.
+
+**Opciones.**
+- **A. Dejarlos como están escritos.**
+  - A favor: no hace falta código.
+  - En contra: el paso 1 imprimiría `= 2 + 2` como derivada "simplificada".
+- **B. Agruparlos al leer un fichero.** Se suman los coeficientes de los monomios con los mismos exponentes dentro de cada función, y se quitan los que quedan a 0.
+  - A favor: la entrada queda simplificada y se conserva el orden en que estaban escritos los monomios.
+  - En contra: cuesta O(M²·N) por función, así que no se aplica al generador.
+- **C. Escribir el fichero ya agrupado a mano.**
+  - A favor: no hace falta código.
+  - En contra: esquiva la cuestión.
+
+**Recomendada:** B. **Elegida: B.**
+
+**Consecuencias.**
+- `agrupar_terminos_semejantes()` se llama en `leer_entrada()` y compacta los arrays en el sitio. Si agrupa o anula algún monomio, el programa lo avisa.
+- Si todos los monomios de una función se anulan, la función queda nula y se imprime como `0`.
+- **Por qué no se aplica al generador.** Con N grande es muy improbable que se repita un monomio. Comparar todos los pares de 10⁴ monomios con N = 1000 costaría unas 5·10¹⁰ operaciones. Y aunque se repitiera alguno, el resultado numérico sería el mismo.
+
+---
+
+## Decisión 14. Derivación lenta en el caso grande (fase A5)
+
+**Contexto.** `derivar()` recorría `f->exp` con el bucle de variables por fuera y el de monomios por dentro, es decir, saltando de N en N. Tardaba 0,45 s en el caso grande. Es la parte secuencial: con el 8 % del tiempo total, el speedup total con 12 hilos no pasaría de 6,4 (ley de Amdahl).
+
+**Opciones.**
+- **A. Recorrer `exp` por filas** (cada monomio y, dentro, sus N variables), con un array de K·N cursores que indica dónde escribir el siguiente monomio de cada derivada.
+- **B. Dejarla y explicarlo en el análisis.**
+
+**Recomendada:** A. **Elegida: A.**
+
+**Consecuencias.** Los monomios de cada derivada siguen en el orden de f, así que la impresión del paso 1 no cambia. Se revalida comparando la salida de un caso generado antes y después del cambio.
+
+---
+
+## Detalles menores de A5
+
+- **El sistema del enunciado** está en `casos/sistema_enunciado.txt`. Cada función se escribe como el lado izquierdo menos el derecho, y la constante resultante no afecta al Jacobiano. El Jacobiano y los resultados del paso 3 esperados están calculados a mano en los comentarios.
+- **Imprecisiones del enunciado que afectan aquí.**
+  - El objetivo habla de "resolver sistemas de ecuaciones lineales", pero lo que se pide es el Jacobiano, y además las ecuaciones no son lineales.
+  - El texto llama 1.1.3 al apartado que en el documento es 2.1.3.
+- **Barrido `referencia_sistemas`** en `example_run.sh`: el tamaño mediano con K = 4 y P = 250, que da el mismo trabajo que K = 1 con P = 1000.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -379,8 +429,9 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] A3: en `main.cpp`, comprobar el modo antes de leer el fichero.
 - [x] A3: validar en luna el paso 3 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y `casos/evaluacion.txt`.
 - [x] A4: validar el generador (`-g` con `-d`) y el CSV; hacer la calibración y elegir los tamaños pequeño, mediano y grande.
-- [ ] Opcional: la derivación recorre `f->exp` con salto N (bucle de variables por fuera y de monomios por dentro), y tarda 0,45 s en el caso grande. Recorriéndolo por filas debería bajar; importa porque es la parte secuencial (Amdahl).
-- [ ] A4: medición secuencial de referencia (5 repeticiones, mediana) en los tres tamaños.
+- [x] Derivación con acceso por filas (decisión 14).
+- [x] A4: medición secuencial de referencia (5 repeticiones, mediana) en los tres tamaños. Medianas: 0,874 s, 5,408 s y 5,160 s, con una dispersión menor del 0,3 %.
+- [ ] A5: validar el sistema del enunciado, la agrupación de términos, la nueva derivación (salida igual que antes y tiempo menor) y el barrido `referencia_sistemas`.
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.

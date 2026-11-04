@@ -155,6 +155,60 @@ static void leer_puntos(FILE *fp, const char *fichero, TYPE_DATA num_variables, 
 				error_lectura(fichero, "se esperaba la coordenada %lu del punto %lu", j + 1, p + 1);
 }
 
+// Copia el monomio origen (coeficiente y fila de exponentes) a la posición destino.
+static void copiar_monomio(Polinomios *f, TYPE_DATA origen, TYPE_DATA destino)
+{
+	TYPE_DATA N = f->num_variables;
+	if (origen == destino)
+		return;
+	f->coef[destino] = f->coef[origen];
+	memcpy(&f->exp[destino * N], &f->exp[origen * N], N * sizeof(int));
+}
+
+// Agrupa los términos semejantes de cada función (decisión 13): si dos monomios
+// de la misma función tienen los mismos exponentes, se suman sus coeficientes
+// en el primero y se quita el segundo; después se quitan los que se han
+// anulado (por ejemplo, 2x - 2x). Se conserva el orden en que estaban
+// escritos. Los arrays se compactan en el sitio, sin reservar memoria nueva.
+// Cuesta O(M²·N) por función: se usa solo con ficheros escritos a mano.
+// Devuelve cuántos monomios se han quitado.
+static TYPE_DATA agrupar_terminos_semejantes(Polinomios *f)
+{
+	TYPE_DATA N = f->num_variables, K = f->num_polinomios, k, i, a, fin;
+	TYPE_DATA w = 0;	// siguiente posición libre en los arrays ya compactados
+	TYPE_DATA total_original = f->num_monomios, inicio_k;
+
+	for (k = 0; k < K; k++) {
+		inicio_k = w;	// la función k empezará aquí cuando esté compactada
+		for (i = f->inicio[k]; i < f->inicio[k + 1]; i++) {
+			// ¿hay ya un monomio de esta función con los mismos exponentes?
+			for (a = inicio_k; a < w; a++)
+				if (memcmp(&f->exp[a * N], &f->exp[i * N], N * sizeof(int)) == 0)
+					break;
+			if (a < w) {
+				f->coef[a] += f->coef[i];
+			} else {
+				copiar_monomio(f, i, w);
+				w++;
+			}
+		}
+		// Quita los monomios que han quedado con coeficiente 0
+		fin = w;
+		w = inicio_k;
+		for (a = inicio_k; a < fin; a++)
+			if (f->coef[a] != 0) {
+				copiar_monomio(f, a, w);
+				w++;
+			}
+		// inicio[k] ya no hace falta (se usó al empezar esta función), así que
+		// se puede sobrescribir con el inicio nuevo
+		f->inicio[k] = inicio_k;
+	}
+	f->inicio[K] = w;
+	f->num_monomios = w;
+	return total_original - w;
+}
+
 // Lee el fichero de entrada completo. El formato está descrito en
 // DECISIONES.md (decisión 3) y con un ejemplo en casos/enunciado.txt.
 void leer_entrada(const char *fichero, Polinomios *funciones, Puntos *puntos)
@@ -163,8 +217,13 @@ void leer_entrada(const char *fichero, Polinomios *funciones, Puntos *puntos)
 	if (fp == NULL)
 		error_lectura(fichero, "no se puede abrir (%s)", strerror(errno));
 
+	TYPE_DATA agrupados;
+
 	leer_cabecera(fp, fichero, funciones);
 	leer_monomios(fp, fichero, funciones);
+	agrupados = agrupar_terminos_semejantes(funciones);
+	if (agrupados > 0)
+		printf("Aviso: se han agrupado o anulado %lu terminos semejantes de la entrada\n", agrupados);
 	leer_puntos(fp, fichero, funciones->num_variables, puntos);
 
 	// Si sobran datos, algún recuento (de monomios o de puntos) no cuadra con lo escrito
@@ -259,43 +318,49 @@ void generar_entrada(const ParametrosGenerador *gen, Polinomios *f, Puntos *pts)
 // Regla del PASO 1 para cada monomio:
 //     ∂/∂x_j (c · x^a) = (c·a_j) · x^(a - e_j)   si a_j > 0,   0 si a_j = 0
 // donde x^(a - e_j) son los mismos exponentes con el de x_j un grado menos.
+// Las dos pasadas recorren f->exp por filas (cada monomio y, dentro, sus N
+// variables), que es como está en memoria: así se aprovecha la caché.
 void derivar(const Polinomios *f, Polinomios *g)
 {
-	TYPE_DATA N = f->num_variables, K = f->num_polinomios, k, j, i, d, r;
+	TYPE_DATA N = f->num_variables, K = f->num_polinomios, D = K * N, k, j, i, d, r;
+	TYPE_DATA *siguiente;	// [D]: siguiente posición libre de cada derivada
 
 	g->num_variables = N;
-	g->num_polinomios = K * N;
-	g->inicio = (TYPE_DATA *) reservar_memoria((K * N + 1) * sizeof(TYPE_DATA), "el inicio de cada derivada");
+	g->num_polinomios = D;
+	g->inicio = (TYPE_DATA *) reservar_memoria((D + 1) * sizeof(TYPE_DATA), "el inicio de cada derivada");
 
 	// Primera pasada: la derivada (k, j) tiene tantos monomios como monomios de
-	// f_k contienen x_j (los demás dan 0). Con las sumas acumuladas de esos
-	// recuentos sale inicio[], igual que al leer la entrada.
-	g->inicio[0] = 0;
+	// f_k contienen x_j (los demás dan 0). Cada recuento se acumula en
+	// inicio[d + 1], y con las sumas acumuladas sale inicio[], igual que al leer
+	// la entrada.
+	memset(g->inicio, 0, (D + 1) * sizeof(TYPE_DATA));
 	for (k = 0; k < K; k++)
-		for (j = 0; j < N; j++) {
-			d = k * N + j;
-			g->inicio[d + 1] = g->inicio[d];
-			for (i = f->inicio[k]; i < f->inicio[k + 1]; i++)
+		for (i = f->inicio[k]; i < f->inicio[k + 1]; i++)
+			for (j = 0; j < N; j++)
 				if (f->exp[i * N + j] > 0)
-					g->inicio[d + 1]++;
-		}
-	g->num_monomios = g->inicio[K * N];
+					g->inicio[k * N + j + 1]++;
+	for (d = 0; d < D; d++)
+		g->inicio[d + 1] += g->inicio[d];
+	g->num_monomios = g->inicio[D];
 
-	// Segunda pasada: aplica la regla a cada monomio que contiene x_j. Los
-	// monomios derivados conservan el orden que tenían en f.
+	// Segunda pasada: aplica la regla a cada monomio y cada variable que
+	// contiene. siguiente[d] dice dónde va el próximo monomio de la derivada d;
+	// como los monomios de f se recorren en orden, los derivados conservan el
+	// orden que tenían en f.
 	g->coef = (type_data *) reservar_memoria(g->num_monomios * sizeof(type_data), "los coeficientes de las derivadas");
 	g->exp = (int *) reservar_memoria(g->num_monomios * N * sizeof(int), "los exponentes de las derivadas");
+	siguiente = (TYPE_DATA *) reservar_memoria(D * sizeof(TYPE_DATA), "las posiciones libres de cada derivada");
+	memcpy(siguiente, g->inicio, D * sizeof(TYPE_DATA));
 	for (k = 0; k < K; k++)
-		for (j = 0; j < N; j++) {
-			r = g->inicio[k * N + j];	// siguiente monomio libre de la derivada (k, j)
-			for (i = f->inicio[k]; i < f->inicio[k + 1]; i++)
+		for (i = f->inicio[k]; i < f->inicio[k + 1]; i++)
+			for (j = 0; j < N; j++)
 				if (f->exp[i * N + j] > 0) {
+					r = siguiente[k * N + j]++;
 					g->coef[r] = f->coef[i] * f->exp[i * N + j];
 					memcpy(&g->exp[r * N], &f->exp[i * N], N * sizeof(int));
 					g->exp[r * N + j]--;	// x_j pierde un grado
-					r++;
 				}
-		}
+	free(siguiente);
 }
 
 // Bytes que ocupa un conjunto de polinomios. Sirve para ver cuánto cuesta
@@ -410,6 +475,8 @@ void imprimir_paso1(const Polinomios *f, const Polinomios *g)
 				else
 					printf("%s", es_primero ? "0" : " + 0");
 			}
+			if (f->inicio[k] == f->inicio[k + 1])	// función nula (todo se anuló al agrupar)
+				printf("0");
 			printf(" = ");
 			imprimir_polinomio(g, k * N + j);
 			printf("\n");

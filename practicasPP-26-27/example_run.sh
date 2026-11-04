@@ -67,8 +67,17 @@ case "$1" in
 		medir $CSV 5    0    1     1000 1 10000 100
 		mediana $CSV | tee $DIR_RESULTADOS/referencia_secuencial_mediana.csv
 		;;
+	referencia_sistemas)
+		# Jacobiano secuencial de referencia (fase A5): el tamaño mediano con
+		# K = 4 funciones y P = 250, el mismo trabajo total que K = 1 con P = 1000.
+		CSV=$DIR_RESULTADOS/referencia_sistemas.csv
+		rm -f $CSV
+		#     csv  reps modo hilos N    K M     P
+		medir $CSV 5    0    1     300  4 3000  250
+		mediana $CSV | tee $DIR_RESULTADOS/referencia_sistemas_mediana.csv
+		;;
 	*)
-		echo "Uso: $0 calibracion|referencia"
+		echo "Uso: $0 calibracion|referencia|referencia_sistemas"
 		exit 1
 		;;
 esac
