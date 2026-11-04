@@ -175,6 +175,80 @@ void leer_entrada(const char *fichero, Polinomios *funciones, Puntos *puntos)
 }
 
 /* ------------------------------------------------------------------ */
+/* Generador de casos aleatorios (opción -g, decisión 11)              */
+/* ------------------------------------------------------------------ */
+
+// Lee "N,K,M,P,s,semilla" del argumento de -g.
+void leer_parametros_generador(const char *texto, ParametrosGenerador *gen)
+{
+	long n, k, m, p, s, semilla;
+	char sobra;
+
+	// %c solo se rellena si hay algo detrás del último número: así se detecta
+	if (sscanf(texto, "%ld,%ld,%ld,%ld,%ld,%ld%c", &n, &k, &m, &p, &s, &semilla, &sobra) != 6
+	    || n < 1 || k < 1 || m < 1 || p < 1 || s < 1 || s > n || semilla < 0) {
+		fprintf(stderr, "Error en -g %s: se esperaba N,K,M,P,s,semilla con todos >= 1 (semilla >= 0) y s <= N\n", texto);
+		exit(EXIT_FAILURE);
+	}
+	gen->num_variables = (TYPE_DATA) n;
+	gen->num_funciones = (TYPE_DATA) k;
+	gen->monomios_por_funcion = (TYPE_DATA) m;
+	gen->num_puntos = (TYPE_DATA) p;
+	gen->vars_por_monomio = (TYPE_DATA) s;
+	gen->semilla = (unsigned int) semilla;
+}
+
+// Número real uniforme en [-max, max]
+static type_data aleatorio_simetrico(double max)
+{
+	return (type_data) (max * (2.0 * rand() / RAND_MAX - 1.0));
+}
+
+// Genera K funciones de M monomios en N variables y P puntos aleatorios. Cada
+// monomio tiene exactamente s variables distintas, con exponentes entre 1 y
+// EXPONENTE_MAXIMO_GENERADO. Con la misma semilla sale siempre el mismo caso.
+void generar_entrada(const ParametrosGenerador *gen, Polinomios *f, Puntos *pts)
+{
+	TYPE_DATA N = gen->num_variables, K = gen->num_funciones, M = gen->monomios_por_funcion;
+	TYPE_DATA i, k, v, otra, aux;
+	TYPE_DATA *variables;	// permutación de 0..N-1 de la que se toman las s variables de cada monomio
+
+	srand(gen->semilla);
+	f->num_variables = N;
+	f->num_polinomios = K;
+	f->num_monomios = K * M;
+	f->inicio = (TYPE_DATA *) reservar_memoria((K + 1) * sizeof(TYPE_DATA), "el inicio de cada función");
+	for (k = 0; k <= K; k++)
+		f->inicio[k] = k * M;
+	f->coef = (type_data *) reservar_memoria(K * M * sizeof(type_data), "los coeficientes");
+	f->exp = (int *) reservar_memoria(K * M * N * sizeof(int), "los exponentes");
+	memset(f->exp, 0, K * M * N * sizeof(int));
+
+	variables = (TYPE_DATA *) reservar_memoria(N * sizeof(TYPE_DATA), "la permutación de variables");
+	for (v = 0; v < N; v++)
+		variables[v] = v;
+	for (i = 0; i < K * M; i++) {
+		f->coef[i] = aleatorio_simetrico(VALOR_MAXIMO_GENERADO);
+		// Fisher-Yates parcial: cada paso lleva a la posición v una variable al
+		// azar de las que quedan detrás, así que las s primeras son distintas
+		for (v = 0; v < gen->vars_por_monomio; v++) {
+			otra = v + (TYPE_DATA) rand() % (N - v);
+			aux = variables[v];
+			variables[v] = variables[otra];
+			variables[otra] = aux;
+			f->exp[i * N + variables[v]] = 1 + rand() % EXPONENTE_MAXIMO_GENERADO;
+		}
+	}
+	free(variables);
+
+	pts->num_puntos = gen->num_puntos;
+	pts->num_variables = N;
+	pts->coord = (type_data *) reservar_memoria(pts->num_puntos * N * sizeof(type_data), "las coordenadas de los puntos");
+	for (i = 0; i < pts->num_puntos * N; i++)
+		pts->coord[i] = aleatorio_simetrico(VALOR_MAXIMO_GENERADO);
+}
+
+/* ------------------------------------------------------------------ */
 /* Derivación simbólica: PASO 1 y PASO 2                               */
 /* ------------------------------------------------------------------ */
 

@@ -49,6 +49,21 @@ typedef struct {
 #define MAX_CADENA 1024
 #define MAX_LINE 16384
 
+// Parámetros del generador de casos (opción -g de main.cpp, decisión 11)
+typedef struct {
+	TYPE_DATA num_variables;	// N
+	TYPE_DATA num_funciones;	// K
+	TYPE_DATA monomios_por_funcion;	// M
+	TYPE_DATA num_puntos;		// P
+	TYPE_DATA vars_por_monomio;	// s: variables distintas en cada monomio
+	unsigned int semilla;		// misma semilla, mismo caso
+} ParametrosGenerador;
+
+// Rangos de los casos generados: exponentes pequeños y valores en [-1, 1]
+// para que las potencias no desborden un float (decisión 9)
+#define EXPONENTE_MAXIMO_GENERADO 3
+#define VALOR_MAXIMO_GENERADO 1.0
+
 // Modos de ejecución (opción -m de main.cpp)
 #define MODO_SECUENCIAL 0
 #define MODO_OPENMP 1

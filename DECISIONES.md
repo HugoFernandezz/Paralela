@@ -24,6 +24,8 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 8 | A2 | Cómo se guarda el gradiente o Jacobiano (pasos 1 y 2) | A: explícito, en otro `Polinomios` con K·N polinomios |
 | 9 | A3 | Cálculo de las potencias xᵉ | A: multiplicación repetida |
 | 10 | A3 | Orden de los bucles del paso 3 | A: punto → derivada → monomio |
+| 11 | A4 | Dónde vive el generador de casos | A: opción `-g` del ejecutable, genera en memoria |
+| 12 | A4 | Repeticiones y CSV | A: una fila por ejecución, el script repite |
 
 ---
 
@@ -253,6 +255,56 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 
 ---
 
+## Decisión 11. Dónde vive el generador de casos (fase A4)
+
+**Contexto.** El generador fija cómo se lanzan todos los barridos y si los casos grandes pasan por el disco.
+
+**Opciones.**
+- **A. Opción `-g` del ejecutable que genera el caso en memoria**, sin fichero de por medio.
+  - A favor: no hay ficheros enormes. Con la misma semilla, la CPU y la GPU calculan exactamente los mismos datos, y los barridos solo cambian argumentos.
+  - En contra: el caso no queda guardado (con `-d` se puede imprimir si es pequeño).
+- **B. Opción que escribe el caso en un fichero**, que después se lee con `-f`.
+  - A favor: un único camino de entrada, y los casos se pueden inspeccionar.
+  - En contra: con N = 1000 y M = 10⁴ son unos 10⁷ números, decenas de MB de texto que tardan segundos en leerse.
+- **C. Otro programa del Makefile** que escribe ficheros.
+  - Lo mismo que B, y además un segundo ejecutable.
+
+**Recomendada:** A. **Elegida: A.**
+
+---
+
+## Decisión 12. Repeticiones y CSV (fase A4)
+
+**Opciones.**
+- **A. El script repite.** Cada ejecución del programa añade una fila al CSV (`-c fichero.csv`), y el script lanza cada configuración varias veces (5 por defecto). La mediana se calcula después.
+  - A favor: cada medida es un proceso independiente, se conservan los datos en bruto y se ve la dispersión. En CUDA, la inicialización del contexto se mide igual en cada ejecución.
+  - En contra: la generación y la derivación se repiten en cada ejecución, aunque no se miden en el paso 3.
+- **B. El programa repite internamente** y escribe la mediana.
+  - A favor: se genera y se deriva una sola vez.
+  - En contra: tras la primera repetición la caché ya está caliente, así que la primera mide algo distinto de las demás. Además se pierden las medidas individuales.
+
+**Recomendada:** A. **Elegida: A.**
+
+---
+
+## Detalles menores de A4
+
+- **Opción `-g N,K,M,P,s,semilla`**: N variables, K funciones, M monomios por función, P puntos y s variables por monomio. Se añade K respecto a lo propuesto, para poder usar el generador en A5 y B3. Las mediciones de A4, B1 y B2 se hacen con K = 1.
+- **Generador.**
+  - Cada monomio tiene exactamente s variables distintas, elegidas con un Fisher-Yates parcial, con exponentes entre 1 y 3.
+  - Los coeficientes y las coordenadas son uniformes en [−1, 1].
+  - Usa `srand(semilla)` y `rand()`: en luna da los mismos datos con la misma semilla.
+- **Fichero CSV** (`-c FICHERO`). Una fila por ejecución, con cabecera si el fichero no existe. Columnas:
+  - `entrada`: el nombre del fichero, o `generado`;
+  - `modo`, `hilos`, `bloque`;
+  - `N`, `K`, `M` (total de monomios de la entrada), `P`;
+  - `s`, `semilla` (vacías con `-f`);
+  - `monomios_gradiente`;
+  - `t_entrada`, `t_derivacion`, `t_paso3` (en segundos).
+- **Resultados y script.** Los CSV van a `practicasPP-26-27/resultados/`. Los barridos están en `example_run.sh`, que se ejecuta como `./example_run.sh <barrido>`.
+
+---
+
 ## Detalles menores de A3
 
 - **Resultado.** `resultado[P·K·N]`, con un punto por fila: `resultado[p*K*N + k*N + j]` = ∂fₖ/∂xⱼ en el punto p. `ejecucion_CPU()` lo reserva y lo devuelve, como sugería la plantilla, y `main` lo libera.
@@ -299,7 +351,9 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 - [x] A1: confirmar que `make` no da avisos en `main.cpp` ni en `fichero_common.cpp`. Hecho: "sin avisos".
 - [x] A2: validar en luna los pasos 1 y 2 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y una función constante.
 - [x] A3: en `main.cpp`, comprobar el modo antes de leer el fichero.
-- [ ] A3: validar en luna el paso 3 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y `casos/evaluacion.txt`.
+- [x] A3: validar en luna el paso 3 con `casos/enunciado.txt`, `casos/prueba_lectura.txt` y `casos/evaluacion.txt`.
+- [ ] A4: validar el generador (`-g` con `-d`) y el CSV; hacer la calibración y elegir los tamaños pequeño, mediano y grande.
+- [ ] A4: medición secuencial de referencia (5 repeticiones, mediana) en los tres tamaños.
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.

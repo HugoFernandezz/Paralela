@@ -18,6 +18,9 @@ extern void liberar_puntos(Puntos *p);
 extern size_t bytes_polinomios(const Polinomios *p);
 // lectura de la entrada
 extern void leer_entrada(const char *fichero, Polinomios *funciones, Puntos *puntos);
+// generador de casos (opción -g)
+extern void leer_parametros_generador(const char *texto, ParametrosGenerador *gen);
+extern void generar_entrada(const ParametrosGenerador *gen, Polinomios *funciones, Puntos *puntos);
 // derivación simbólica (PASO 1 y PASO 2)
 extern void derivar(const Polinomios *f, Polinomios *g);
 // impresión legible
