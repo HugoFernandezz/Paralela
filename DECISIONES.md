@@ -524,6 +524,47 @@ Medianas de 5 repeticiones con el código alineado. Datos completos en `resultad
 
 ---
 
+## Resultados de B2 (CUDA en luna)
+
+Medianas de 5 repeticiones. Datos completos en `resultados/gpu_*.csv`. El total no incluye la inicialización (decisión 22).
+
+**Validación.** 0 valores distintos respecto a la versión secuencial en los 4 casos hechos a mano, en los generados (K = 1 y 4, P = 7 y 50, bloques de 32, 100, 256 y 1024) y en el caso grande.
+
+**Desglose con bloques de 32 hilos:**
+
+| Tamaño | CPU→GPU | Kernel | GPU→CPU | Reservas y resto | Total | Speedup | Frente a OpenMP (12 hilos) |
+|---|---|---|---|---|---|---|---|
+| Pequeño | 0,5 ms | 6,5 ms | 0,5 ms | 0,6 ms | 8,0 ms | 112 | 9,5 |
+| Mediano | 2,7 ms | 60,9 ms | 1,4 ms | 1,2 ms | 66,1 ms | 82 | 7,0 |
+| Grande | 24,5 ms | 95,7 ms | 0,5 ms | 1,9 ms | 122,5 ms | 42 | 4,0 |
+
+**Tiempo del kernel según el bloque (ms):**
+
+| Tamaño | 32 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|
+| Pequeño | 6,5 | 6,9 | 7,3 | 6,8 | 5,6 | 6,2 |
+| Mediano | 60,9 | 75,2 | 83,4 | 78,4 | 70,3 | 70,8 |
+| Grande | 95,7 | 435,9 | 449,9 | 317,5 | 378,3 | 317,7 |
+
+- **Tamaño de bloque.** 32 es el mejor en los casos mediano y grande; en el pequeño gana 512. En el grande, los demás bloques tardan entre 3,3 y 4,7 veces más. Hay hasta un 37 % de dispersión entre repeticiones, así que las diferencias pequeñas no son concluyentes. **La causa de la diferencia en el caso grande no está comprobada**; la hipótesis es el acceso a memoria (160 MB de gradiente, con hilos vecinos que leen monomios distintos).
+- **Transferencias.** En el caso grande, copiar los 160 MB del gradiente es el 20 % del total (unos 6,5 GB/s). En los demás casos pesan menos del 12 %.
+- **Número de puntos** (N = 300, M = 3000, bloques de 256):
+
+| P | Secuencial | OpenMP (`collapse`, 12 hilos) | GPU | Speedup de la GPU |
+|---|---|---|---|---|
+| 1 | 6,8 ms | 1,4 ms | 7,7 ms | 0,9 |
+| 10 | 54,4 ms | 7,3 ms | 8,4 ms | 6,5 |
+| 100 | 543 ms | 60,8 ms | 10,2 ms | 53 |
+| 1000 | 5,42 s | 470 ms | 88,7 ms | 61 |
+| 10 000 | 54,2 s | 4,56 s | 1,27 s | 43 |
+
+  - Con 1 punto, la GPU es más lenta que la versión secuencial. Hasta 10 puntos gana OpenMP.
+  - De 1000 a 10 000 puntos el kernel tarda 15 veces más para 10 veces más trabajo. Sin comprobar la causa.
+- **Inicialización.** Entre 0,21 y 0,25 s, más que el cálculo entero. Incluyéndola, el speedup con bloques de 32 baja a 3,8 (pequeño), 20 (mediano) y 16 (grande), y en el caso pequeño gana OpenMP.
+- **Amdahl.** En el caso grande, la derivación (0,160 s, en la CPU) ya tarda más que todo el paso 3 en la GPU. Contándola, el speedup baja de 42 a 19.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -607,8 +648,8 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] B1: validar en luna las tres versiones OpenMP con `-r`: 0 valores distintos en todas.
 - [x] B1: repetir los cuatro barridos con el código alineado y analizar los resultados.
 - [x] B1: explicar por qué el anidado tarda cerca de un 50 % más de lo esperado (en parte, la frecuencia de los núcleos).
-- [ ] B2: validar en luna la versión CUDA con `-r`.
-- [ ] B2: ejecutar los barridos `gpu_bloques` y `gpu_puntos` y analizar los resultados.
+- [x] B2: validar en luna la versión CUDA con `-r`: 0 valores distintos en todos los casos.
+- [x] B2: ejecutar los barridos `gpu_bloques` y `gpu_puntos` y analizar los resultados.
 - [ ] B2-opt (opcional): hilos vecinos con la misma derivada (opción B de la decisión 20).
 - [ ] B2-opt (opcional): coordenadas en memoria compartida (opción B de la decisión 21).
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
