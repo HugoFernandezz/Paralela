@@ -37,6 +37,7 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 21 | B2 | Dónde están los datos dentro de la GPU | A: todo en memoria global |
 | 22 | B2 | Qué incluye el tiempo total de la GPU | A: todo menos la inicialización, que se mide aparte |
 | 23 | B2-opt | Qué se hace después de B2 | A: optimizar el kernel, una mejora cada vez, y después B3 |
+| 24 | B2-opt | Exponentes de 1 byte | C: no hacerlo, cerrar B2-opt y pasar a B3 |
 
 ---
 
@@ -587,6 +588,21 @@ Medianas de 5 repeticiones. Datos completos en `resultados/gpu_*.csv`. El total 
 
 ---
 
+## Decisión 24. Exponentes de 1 byte (fase B2-opt)
+
+**Contexto.** Tras la primera optimización, copiar los datos a la GPU es el 53 % del total en el caso grande. Casi todo son exponentes, guardados como `int` de 4 bytes.
+
+**Opciones.**
+- **A. 1 byte en las tres versiones.** El gradiente ocuparía unas 4 veces menos y la comparación seguiría siendo justa. Limita el exponente a 255 y obliga a repetir los barridos de OpenMP.
+- **B. 1 byte solo en la GPU.** Las medidas de la CPU siguen valiendo, pero hay que convertir los exponentes antes de copiarlos, y ese tiempo cuenta.
+- **C. Dejarlo así y pasar a B3.** La parte opcional ya tiene una optimización analizada, pero la copia queda sin optimizar.
+
+**Recomendada:** A. **Elegida: C.**
+
+**Consecuencia.** La copia CPU→GPU queda como cuello de botella conocido del caso grande, y los exponentes de 1 byte como mejora futura para las conclusiones. Tampoco se hacen las candidatas 3 y 4 de la decisión 23.
+
+---
+
 ## Resultados de B2-opt
 
 ### Optimización 1: hilos vecinos con la misma derivada
@@ -696,7 +712,11 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] B1: explicar por qué el anidado tarda cerca de un 50 % más de lo esperado (en parte, la frecuencia de los núcleos).
 - [x] B2: validar en luna la versión CUDA con `-r`: 0 valores distintos en todos los casos.
 - [x] B2: ejecutar los barridos `gpu_bloques` y `gpu_puntos` y analizar los resultados.
-- [ ] B2-opt (opcional): hilos vecinos con la misma derivada (opción B de la decisión 20).
+- [x] B2-opt (opcional): hilos vecinos con la misma derivada (opción B de la decisión 20).
+- [ ] B3: validar y medir el Jacobiano en OpenMP y CUDA.
+
+**Mejoras descartadas al cerrar B2-opt (decisión 24). Sirven como trabajo futuro:**
+- [ ] B2-opt (opcional): exponentes de 1 byte.
 - [ ] B2-opt (opcional): coordenadas en memoria compartida (opción B de la decisión 21).
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
