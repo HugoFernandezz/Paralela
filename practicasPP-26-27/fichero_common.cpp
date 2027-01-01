@@ -3,6 +3,7 @@
 #include "wtime.h"
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 
 using namespace std;
@@ -130,8 +131,9 @@ static void leer_monomios(FILE *fp, const char *fichero, Polinomios *f)
 			if (!leer_real(fp, &f->coef[i]))
 				error_lectura(fichero, "se esperaba el coeficiente del monomio %lu de la función %lu", monomio, k + 1);
 			for (j = 0; j < N; j++) {
-				if (!leer_entero(fp, &valor) || valor < 0)
-					error_lectura(fichero, "se esperaba el exponente %lu del monomio %lu de la función %lu (entero >= 0)", j + 1, monomio, k + 1);
+				// los exponentes se guardan como int: uno mayor se convertiría en otro número
+				if (!leer_entero(fp, &valor) || valor < 0 || valor > INT_MAX)
+					error_lectura(fichero, "se esperaba el exponente %lu del monomio %lu de la función %lu (entero entre 0 y %d)", j + 1, monomio, k + 1, INT_MAX);
 				f->exp[i * N + j] = (int) valor;
 			}
 		}

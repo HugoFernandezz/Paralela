@@ -684,6 +684,24 @@ Validado con `-r`: 0 valores distintos en OpenMP (un nivel, `collapse` y anidado
 
 ---
 
+## Resultados de `float` frente a `double` (decisión 5)
+
+Validado en `double` con `-r`: 0 valores distintos en OpenMP y en la GPU. Medianas de 5 repeticiones, en ms (`float` → `double`):
+
+| Tamaño | Secuencial | OpenMP, 12 hilos | GPU, total | Kernel | Copia a la GPU | Copia de vuelta |
+|---|---|---|---|---|---|---|
+| Pequeño | 901 → 898 | 76,1 → 76,0 | 3,45 → 3,95 | 1,89 → 1,86 | 0,50 → 0,62 | 0,47 → 0,93 |
+| Mediano | 5417 → 5425 | 470 → 470 | 18,5 → 19,4 | 13,1 → 12,2 | 2,8 → 3,0 | 1,4 → 2,7 |
+| Grande | 5189 → 5164 | 489 → 489 | 46,6 → 46,1 | 19,6 → 18,6 | 24,6 → 24,7 | 0,5 → 0,9 |
+
+- **El tipo casi no influye.** En la CPU las diferencias son menores del 1 %. En la GPU el kernel no empeora, aunque la tarjeta calcule en `double` unas 32 veces más lento.
+- **Por qué.** Para evaluar un monomio se leen sus N exponentes (100, 300 o 1000), pero solo se hacen unas 7 multiplicaciones: 4 variables de exponente medio 2, menos el grado que quita la derivada. El tiempo se va en leer y recorrer exponentes, que son `int` con los dos tipos.
+- **Lo que sí cambia es la copia de vuelta,** que dura el doble porque el resultado ocupa el doble. La de ida apenas varía: casi todo son exponentes.
+- El kernel sale incluso entre un 1 % y un 7 % más rápido en `double` (causa no medida).
+- **Consecuencia.** Con estos datos, `double` daría más precisión casi gratis. Se mantiene `float` porque todos los barridos están hechos con él. Con monomios densos (muchas variables por monomio) habría que volver a medir.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -727,7 +745,7 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - **Opciones nuevas de `main.cpp`.**
   - `-f FICHERO`: fichero de entrada.
   - `-d`: imprime las funciones y los puntos leídos. Usa la variable `data_print` de la plantilla.
-- **Valores por defecto** (en `definitions.h`): modo 0 (secuencial), 1 hilo y bloques de 256 hilos.
+- **Valores por defecto** (en `definitions.h`): modo 0 (secuencial), 1 hilo y bloques de 256 hilos (de 64 desde B2-opt).
 - **Nombres en la impresión.**
   - Variables: `x`, `y`, `z` con hasta 3 variables, como en el enunciado; `x1 ... xN` con más.
   - Funciones: `f` si hay una sola; `f1 ... fK` si hay varias.
@@ -748,7 +766,8 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 
 ## Pendientes
 
-- [ ] Recompilar con `type_data` = `double` y repetir las mediciones, para comparar con `float` (decisión 5). Preparado: barrido `precision`, que compila con `EXTRA_CCFLAGS=-DDATOS_DOUBLE`.
+- [x] Recompilar con `type_data` = `double` y repetir las mediciones, para comparar con `float` (decisión 5). Barrido `precision`, que compila con `EXTRA_CCFLAGS=-DDATOS_DOUBLE`.
+- [ ] Repaso final: validar en luna el límite de los exponentes (se rechazan los mayores que `INT_MAX`, que antes se convertían en otro número sin avisar).
 - [x] Aplicar en el Makefile `-O2` (decisión 1) y `-Wall` en lugar de `-w`.
 - [x] Validar en luna que la plantilla compila y se ejecuta (fase A0).
 - [x] Validar en luna que un kernel mínimo compilado con nvcc 12.6 corre con el driver 535 (fase A0).

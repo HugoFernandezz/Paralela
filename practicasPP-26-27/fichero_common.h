@@ -42,8 +42,8 @@ extern void imprimir_paso3(const Polinomios *f, const Puntos *pts, const type_da
 #endif
 
 // Valor del monomio r de p en el punto x: coef · x_1^e_1 · ... · x_N^e_N.
-// Las potencias se calculan multiplicando (decisión 9), así que los exponentes
-// 0 no cuestan nada. Está aquí, como static inline, para que el compilador la
+// Las potencias se calculan multiplicando (decisión 9): un exponente 0 no
+// multiplica, aunque hay que leerlo igual que los demás. Está aquí, como static inline, para que el compilador la
 // integre en el bucle del paso 3 en las tres versiones: secuencial, OpenMP y CUDA.
 CPU_Y_GPU static inline type_data valor_monomio(const Polinomios *p, TYPE_DATA r, const type_data *x)
 {
