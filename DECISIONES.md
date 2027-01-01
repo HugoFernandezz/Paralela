@@ -460,7 +460,7 @@ Medianas de 5 repeticiones con el código alineado. Datos completos en `resultad
 - **La frecuencia es parte de la causa.** El gobernador es `schedutil`, entre 1,2 y 1,7 GHz. Medida durante la ejecución (N = 1000, P = 1000):
   - un nivel: los 12 núcleos a 1,7 GHz;
   - 6×2: tres núcleos entre 1,4 y 1,6 GHz;
-  - 1×12: siete núcleos entre 1,2 y 1,3 GHz, y otro a 1,46 GHz.
+  - 1×12: seis núcleos entre 1,2 y 1,3 GHz, y otro a 1,46 GHz.
   - Interpretación: los hilos internos viven poco y Linux no llega a subir la frecuencia de su núcleo. El resto de la pérdida sería el coste de crear y sincronizar los equipos; no se ha medido por separado.
 - **Conclusión.** Paralelizar el bucle externo es lo mejor si hay bastantes puntos. El interno solo tiene sentido con menos puntos que hilos, y `collapse` cubre los dos casos.
 
