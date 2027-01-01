@@ -429,6 +429,43 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 
 ---
 
+## Resultados de B1 (OpenMP en luna)
+
+Medianas de 5 repeticiones con el código alineado. Datos completos en `resultados/omp_*.csv`.
+
+**Escalado** (un nivel, `static`, `close`; speedup contra la versión secuencial):
+
+| Tamaño | Secuencial | 6 hilos | 12 hilos | Speedup con 12 | Eficiencia |
+|---|---|---|---|---|---|
+| Pequeño | 0,896 s | 0,152 s | 0,077 s | 11,7 | 97 % |
+| Mediano | 5,419 s | 0,920 s | 0,465 s | 11,6 | 97 % |
+| Grande | 5,163 s | 0,903 s | 0,489 s | 10,6 | 88 % |
+
+- **Caso grande.** Con P = 100 y 12 hilos, alguno calcula 9 puntos, así que el máximo es 11,1. Eso explica que apenas mejore de 10 a 11 hilos (con ambos, el que más tiene calcula 10 puntos).
+  - No es el único límite: `collapse` elimina ese desequilibrio y solo llega a 10,7. Falta un 11 % para el ideal cuya causa no se ha medido; el acceso a memoria es el candidato, porque los 160 MB no caben en caché.
+- **Amdahl.** Contando la derivación (0,160 s, el 3 % del total), el speedup del caso grande es 8,2. El máximo teórico con 12 hilos es 9,0.
+- **`schedule`.** `static`, `dynamic` y `guided` difieren menos de un 2 %: todos los puntos cuestan lo mismo.
+- **Afinidad.** Con 2 hilos en el caso grande, `spread` tarda un 4 % más que `close`, lo que apunta a memoria remota. Con 12 hilos no hay diferencias claras.
+- **Ruido.** Con 12 hilos, `close` y `spread` los colocan igual. Entre barridos, la misma configuración ha variado hasta un 3 %: no se interpretan diferencias menores.
+
+**12 hilos repartidos de distintas formas** (speedup):
+
+| Tamaño | 1 nivel | `collapse` | 6×2 | 4×3 | 3×4 | 2×6 | 1×12 |
+|---|---|---|---|---|---|---|---|
+| Pequeño | 11,7 | 11,9 | 7,6 | 7,1 | 5,7 | 3,2 | 1,3 |
+| Mediano | 11,6 | 11,9 | 8,4 | 8,2 | 7,7 | 6,7 | 4,1 |
+| Grande | 10,6 | 10,7 | 8,0 | 8,0 | 7,9 | 7,8 | 7,0 |
+
+- **El anidado siempre pierde**, y más cuantos más hilos internos: abre y cierra un equipo por punto.
+- **La frecuencia es parte de la causa.** El gobernador es `schedutil`, entre 1,2 y 1,7 GHz. Medida durante la ejecución (N = 1000, P = 1000):
+  - un nivel: los 12 núcleos a 1,7 GHz;
+  - 6×2: tres núcleos entre 1,4 y 1,6 GHz;
+  - 1×12: siete núcleos entre 1,2 y 1,3 GHz, y otro a 1,46 GHz.
+  - Interpretación: los hilos internos viven poco y Linux no llega a subir la frecuencia de su núcleo. El resto de la pérdida sería el coste de crear y sincronizar los equipos; no se ha medido por separado.
+- **Conclusión.** Paralelizar el bucle externo es lo mejor si hay bastantes puntos. El interno solo tiene sentido con menos puntos que hilos, y `collapse` cubre los dos casos.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -510,8 +547,8 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
   - Jacobiano con K = 4, N = 300, M = 3000 y P = 250: mediana de 5,496 s, frente a 5,408 s con K = 1 y P = 1000 (el mismo trabajo).
 - [x] Cerrar la Parte A (lo decide el alumno) antes de empezar B1.
 - [x] B1: validar en luna las tres versiones OpenMP con `-r`: 0 valores distintos en todas.
-- [ ] B1: repetir los cuatro barridos con el código alineado y analizar los resultados.
-- [ ] B1: explicar por qué el anidado tarda cerca de un 50 % más de lo esperado.
+- [x] B1: repetir los cuatro barridos con el código alineado y analizar los resultados.
+- [x] B1: explicar por qué el anidado tarda cerca de un 50 % más de lo esperado (en parte, la frecuencia de los núcleos).
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.
