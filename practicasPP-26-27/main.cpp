@@ -64,10 +64,12 @@ static void escribir_variable_omp(FILE *fp, const char *nombre)
 
 // Añade una fila al CSV de resultados (decisión 12). Si el fichero está vacío
 // o no existe, escribe antes la cabecera. gen es NULL si la entrada es un fichero.
+// tgpu y t_inicializacion solo se usan en el modo GPU.
 static void escribir_fila_csv(const char *csv, const char *fichero, const ParametrosGenerador *gen,
                               TYPE_DATA mode, TYPE_DATA th, TYPE_DATA blockSize,
                               const Polinomios *f, const Polinomios *g, const Puntos *pts,
-                              double t_entrada, double t_derivacion, double t_paso3, const char *variante)
+                              double t_entrada, double t_derivacion, double t_paso3, const char *variante,
+                              const TiemposGPU *tgpu, double t_inicializacion)
 {
 	FILE *fp = fopen(csv, "a");
 	if (fp == NULL) {
@@ -76,7 +78,7 @@ static void escribir_fila_csv(const char *csv, const char *fichero, const Parame
 	}
 	fseek(fp, 0, SEEK_END);
 	if (ftell(fp) == 0)
-		fprintf(fp, "entrada,modo,hilos,bloque,N,K,M,P,s,semilla,monomios_gradiente,t_entrada,t_derivacion,t_paso3,variante,reparto,lugares,afinidad\n");
+		fprintf(fp, "entrada,modo,hilos,bloque,N,K,M,P,s,semilla,monomios_gradiente,t_entrada,t_derivacion,t_paso3,variante,reparto,lugares,afinidad,t_inicializacion,t_cpu_gpu,t_kernel,t_gpu_cpu\n");
 
 	fprintf(fp, "%s,%lu,%lu,%lu,%lu,%lu,%lu,%lu,", gen != NULL ? "generado" : fichero,
 	        mode, th, blockSize, f->num_variables, f->num_polinomios, f->num_monomios, pts->num_puntos);
@@ -91,7 +93,10 @@ static void escribir_fila_csv(const char *csv, const char *fichero, const Parame
 		escribir_variable_omp(fp, "OMP_PROC_BIND");
 	} else
 		fprintf(fp, ",-,-,-");
-	fprintf(fp, "\n");
+	if (mode == MODO_GPU)
+		fprintf(fp, ",%.6f,%.6f,%.6f,%.6f\n", t_inicializacion, tgpu->t_cpu_gpu, tgpu->t_kernel, tgpu->t_gpu_cpu);
+	else
+		fprintf(fp, ",-,-,-,-\n");
 	fclose(fp);
 }
 
@@ -106,7 +111,8 @@ int main (int argc, char **argv){
 	Polinomios funciones, derivadas;
 	Puntos puntos;
 	type_data *resultado = NULL, *referencia;
-	double time_init, time_end = 0, tiempo_entrada, tiempo_derivacion;
+	double time_init, time_end = 0, tiempo_entrada, tiempo_derivacion, tiempo_inicializacion = 0;
+	TiemposGPU tgpu = {0, 0, 0};
 
 	mode = MODO_SECUENCIAL;
 	th = HILOS_POR_DEFECTO;
@@ -245,10 +251,19 @@ int main (int argc, char **argv){
 		case MODO_GPU:
 			printf("\n EJECUCION AlGORITHM GPU MODE (bloques de %lu hilos)...\n", blockSize);
 			printf("*************************************\n");
+			// Preparar la GPU se mide aparte: ocurre una vez por ejecución del
+			// programa y no depende del tamaño del problema (decisión 22)
 			time_init = wtime();
-			//resultado = ejecucion_GPU(datos, blocksize..........
+			inicializar_GPU(blockSize);
+			tiempo_inicializacion = wtime() - time_init;
+			time_init = wtime();
+			resultado = ejecucion_GPU(&derivadas, &puntos, blockSize, &tgpu);
 			time_end = wtime() - time_init;
-			printf("Pendiente: la version CUDA se implementa en la parte B\n");
+			printf("Inicializacion de la GPU (aparte): %f seg\n", tiempo_inicializacion);
+			printf("Copia CPU -> GPU: %f seg\n", tgpu.t_cpu_gpu);
+			printf("Kernel:           %f seg\n", tgpu.t_kernel);
+			printf("Copia GPU -> CPU: %f seg\n", tgpu.t_gpu_cpu);
+			printf("Reservas y resto: %f seg\n", time_end - tgpu.t_cpu_gpu - tgpu.t_kernel - tgpu.t_gpu_cpu);
 			break;
 	}
 	if (data_print && resultado != NULL) {
@@ -266,7 +281,8 @@ int main (int argc, char **argv){
 	if (fichero_csv != NULL && resultado != NULL)
 		escribir_fila_csv(fichero_csv, fichero, texto_generador != NULL ? &gen : NULL, mode,
 		                  th_interno > 0 ? th * th_interno : th, blockSize,
-		                  &funciones, &derivadas, &puntos, tiempo_entrada, tiempo_derivacion, time_end, variante);
+		                  &funciones, &derivadas, &puntos, tiempo_entrada, tiempo_derivacion, time_end, variante,
+		                  &tgpu, tiempo_inicializacion);
 
 	free(resultado);
 	liberar_polinomios(&funciones);

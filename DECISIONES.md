@@ -32,6 +32,10 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 16 | B1 | Reparto de iteraciones (`schedule`) | C: `schedule(runtime)`, con `static` por defecto en los barridos |
 | 17 | B1 | Cómo se programa el anidado y `collapse` | B: tres funciones cortas |
 | 18 | B1 | Colocación de los hilos en el barrido de 1 a 12 | A: `close` (y comparar con `spread` y sin fijar) |
+| 19 | B2 | Qué calcula cada hilo de la GPU | B: un par punto-derivada |
+| 20 | B2 | Qué tienen en común los hilos vecinos | A: el punto (`p = id / D`, `d = id % D`) |
+| 21 | B2 | Dónde están los datos dentro de la GPU | A: todo en memoria global |
+| 22 | B2 | Qué incluye el tiempo total de la GPU | A: todo menos la inicialización, que se mide aparte |
 
 ---
 
@@ -466,6 +470,60 @@ Medianas de 5 repeticiones con el código alineado. Datos completos en `resultad
 
 ---
 
+## Decisión 19. Qué calcula cada hilo de la GPU (fase B2)
+
+**Opciones.**
+- **A. Un punto.** Como OpenMP de un nivel. En el caso grande solo habría 100 hilos para los 4352 núcleos de la GPU.
+- **B. Un par punto-derivada.** Como `collapse`: 100 000 hilos en el caso grande, sin carreras ni sincronización. Los hilos de un bloque terminan a destiempo si sus derivadas tienen distinto número de monomios.
+- **C. Un monomio**, con un bloque por par y una reducción. Con unos 40 monomios por derivada, los bloques grandes quedan casi vacíos, y cambia el orden de las sumas.
+
+**Recomendada:** B. **Elegida: B.**
+
+---
+
+## Decisión 20. Qué tienen en común los hilos vecinos (fase B2)
+
+**Opciones.**
+- **A. El punto:** `p = id / D; d = id % D`, el orden de `collapse`. Cada hilo lee monomios distintos: accesos a `exp` dispersos y más divergencia.
+- **B. La derivada:** `d = id / P; p = id % P`. Los vecinos leen los mismos monomios y hacen las mismas operaciones. A cambio, leen coordenadas separadas N posiciones.
+
+**Recomendada:** A, y medir B como primera optimización de B2-opt. **Elegida: A.**
+
+---
+
+## Decisión 21. Dónde están los datos dentro de la GPU (fase B2)
+
+**Opciones.**
+- **A. Todo en memoria global.** Lo más simple; las cachés de la GPU ayudan con los datos repetidos.
+- **B. Coordenadas del punto en memoria compartida.** Cada bloque copia las de su punto (4 KB con N = 1000). Exige que todo el bloque trabaje en el mismo punto, y una barrera.
+
+**Recomendada:** A, y dejar B para B2-opt (es el *tiling* que sugiere el enunciado). **Elegida: A.**
+
+---
+
+## Decisión 22. Qué incluye el tiempo total de la GPU (fase B2)
+
+**Contexto.** La primera llamada a CUDA crea el contexto, y eso puede tardar más que el propio cálculo.
+
+**Opciones.**
+- **A. Medir la inicialización aparte.** El total incluye reservas, copias, kernel y liberación.
+- **B. Incluirla en el total.** Es lo que espera el usuario en una sola ejecución, pero taparía el resto en los casos pequeños.
+
+**Recomendada:** A. **Elegida: A.** Tiene su propia columna en el CSV, y hay que mencionarla en las conclusiones.
+
+---
+
+## Detalles menores de B2
+
+- **Memoria.** `cudaMalloc`, `cudaMemcpy` y `cudaFree`. La macro `COMPROBAR` revisa cada llamada y dice cuál ha fallado.
+- **Código común.** `valor_monomio()` es la misma función en las tres versiones. La macro `CPU_Y_GPU` añade `__host__ __device__` solo cuando compila nvcc.
+- **Carga del kernel.** CUDA puede retrasarla hasta el primer uso. `inicializar_GPU()` lanza el kernel una vez con 0 puntos para que no se cuente como cálculo.
+- **Desglose.** Las copias y el kernel se miden con eventos CUDA; el total, con `wtime()`. La diferencia son las reservas y liberaciones.
+- **CSV.** Columnas nuevas al final: `t_inicializacion`, `t_cpu_gpu`, `t_kernel` y `t_gpu_cpu`. En el modo GPU, `t_paso3` es el total sin la inicialización.
+- **Barridos.** `gpu_bloques` (de 32 a 1024 hilos por bloque, tres tamaños) y `gpu_puntos` (de 1 a 10 000 puntos, frente a la versión secuencial y a `collapse` con 12 hilos).
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -549,6 +607,10 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] B1: validar en luna las tres versiones OpenMP con `-r`: 0 valores distintos en todas.
 - [x] B1: repetir los cuatro barridos con el código alineado y analizar los resultados.
 - [x] B1: explicar por qué el anidado tarda cerca de un 50 % más de lo esperado (en parte, la frecuencia de los núcleos).
+- [ ] B2: validar en luna la versión CUDA con `-r`.
+- [ ] B2: ejecutar los barridos `gpu_bloques` y `gpu_puntos` y analizar los resultados.
+- [ ] B2-opt (opcional): hilos vecinos con la misma derivada (opción B de la decisión 20).
+- [ ] B2-opt (opcional): coordenadas en memoria compartida (opción B de la decisión 21).
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.

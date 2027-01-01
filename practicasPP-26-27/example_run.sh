@@ -77,6 +77,53 @@ resumir() {
 	aceleracion $DIR_RESULTADOS/$1_mediana.csv | tee $DIR_RESULTADOS/$1_speedup.csv
 }
 
+# desglose CSV
+# Para cada configuración, la mediana de cada parte del tiempo de la GPU y el
+# speedup del total (t_paso3) respecto a la versión secuencial del mismo tamaño,
+# que tiene que estar en el CSV. t_otros son las reservas y liberaciones. La
+# inicialización no está incluida en t_total (decisión 22).
+desglose() {
+	awk -F, '
+		function mediana_de(k, c,    i, j, x, m, v) {
+			m = n[k]
+			for (i = 1; i <= m; i++) {	# ordenación por inserción
+				x = dato[k, c, i]
+				for (j = i - 1; j >= 1 && v[j] > x; j--) v[j + 1] = v[j]
+				v[j + 1] = x
+			}
+			return (m % 2) ? v[(m + 1) / 2] : (v[m / 2] + v[m / 2 + 1]) / 2
+		}
+		BEGIN { print "N,K,M,P,modo,hilos,bloque,t_inicializacion,t_cpu_gpu,t_kernel,t_gpu_cpu,t_otros,t_total,speedup" }
+		FNR == 1 { next }
+		{
+			tam = $5 "," $6 "," $7 "," $8
+			k = tam "," $2 "," $3 "," (($2 == "2") ? $4 : "-")
+			if (!(k in n)) { orden[++total] = k; tamano[k] = tam; modo[k] = $2 }
+			i = ++n[k]
+			dato[k, "total", i] = $14 + 0
+			if ($2 == "2") {
+				dato[k, "ini", i] = $19 + 0
+				dato[k, "envio", i] = $20 + 0
+				dato[k, "kernel", i] = $21 + 0
+				dato[k, "vuelta", i] = $22 + 0
+				dato[k, "otros", i] = $14 - $20 - $21 - $22
+			}
+		}
+		END {
+			for (q = 1; q <= total; q++)
+				if (modo[orden[q]] == "0") sec[tamano[orden[q]]] = mediana_de(orden[q], "total")
+			for (q = 1; q <= total; q++) {
+				k = orden[q]
+				t = mediana_de(k, "total")
+				if (modo[k] == "2")
+					partes = sprintf("%.6f,%.6f,%.6f,%.6f,%.6f", mediana_de(k, "ini"), mediana_de(k, "envio"), mediana_de(k, "kernel"), mediana_de(k, "vuelta"), mediana_de(k, "otros"))
+				else
+					partes = "-,-,-,-,-"
+				printf "%s,%s,%.6f,%.2f\n", k, partes, t, sec[tamano[k]] / t
+			}
+		}' "$1"
+}
+
 mkdir -p $DIR_RESULTADOS
 case "$1" in
 	calibracion)
@@ -165,8 +212,37 @@ case "$1" in
 		done
 		resumir omp_afinidad
 		;;
+	# Barridos de CUDA (fase B2)
+	gpu_bloques)
+		# Tamaño de bloque en los tres tamaños de problema
+		CSV=$DIR_RESULTADOS/gpu_bloques.csv
+		rm -f $CSV
+		medir_tamanos $CSV 5 0 1
+		for b in 32 64 128 256 512 1024; do
+			medir_tamanos $CSV 5 2 1 -b $b
+		done
+		desglose $CSV | tee $DIR_RESULTADOS/gpu_bloques_desglose.csv
+		;;
+	gpu_puntos)
+		# De 1 a 10000 puntos con N=300 y M=3000: a partir de cuántos compensa
+		# la GPU frente a la versión secuencial y a OpenMP con 12 hilos.
+		CSV=$DIR_RESULTADOS/gpu_puntos.csv
+		rm -f $CSV
+		PUNTOS="1 10 100 1000 10000"
+		for p in $PUNTOS; do
+			medir $CSV 5 0 1 300 1 3000 $p
+			medir $CSV 5 2 1 300 1 3000 $p
+		done
+		# OpenMP al final, para que su afinidad no afecte a las otras medidas.
+		# Con collapse, que también reparte trabajo cuando hay un solo punto.
+		entorno_omp static close
+		for p in $PUNTOS; do
+			medir $CSV 5 1 12 300 1 3000 $p -u
+		done
+		desglose $CSV | tee $DIR_RESULTADOS/gpu_puntos_desglose.csv
+		;;
 	*)
-		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad"
+		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos"
 		exit 1
 		;;
 esac

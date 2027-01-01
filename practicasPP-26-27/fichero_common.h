@@ -33,11 +33,19 @@ extern void imprimir_paso1(const Polinomios *f, const Polinomios *g);
 extern void imprimir_paso2(const Polinomios *f, const Polinomios *g);
 extern void imprimir_paso3(const Polinomios *f, const Puntos *pts, const type_data *resultado);
 
+// nvcc necesita que se le diga qué funciones se compilan también para la GPU;
+// g++ no conoce esas palabras, así que para él la macro queda vacía.
+#ifdef __CUDACC__
+#define CPU_Y_GPU __host__ __device__
+#else
+#define CPU_Y_GPU
+#endif
+
 // Valor del monomio r de p en el punto x: coef · x_1^e_1 · ... · x_N^e_N.
 // Las potencias se calculan multiplicando (decisión 9), así que los exponentes
 // 0 no cuestan nada. Está aquí, como static inline, para que el compilador la
-// integre en el bucle del paso 3 tanto en la versión secuencial como en la OpenMP.
-static inline type_data valor_monomio(const Polinomios *p, TYPE_DATA r, const type_data *x)
+// integre en el bucle del paso 3 en las tres versiones: secuencial, OpenMP y CUDA.
+CPU_Y_GPU static inline type_data valor_monomio(const Polinomios *p, TYPE_DATA r, const type_data *x)
 {
 	TYPE_DATA N = p->num_variables, l;
 	const int *e = &p->exp[r * N];
