@@ -36,6 +36,7 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 20 | B2 | Qué tienen en común los hilos vecinos | A: el punto (`p = id / D`, `d = id % D`) |
 | 21 | B2 | Dónde están los datos dentro de la GPU | A: todo en memoria global |
 | 22 | B2 | Qué incluye el tiempo total de la GPU | A: todo menos la inicialización, que se mide aparte |
+| 23 | B2-opt | Qué se hace después de B2 | A: optimizar el kernel, una mejora cada vez, y después B3 |
 
 ---
 
@@ -562,6 +563,27 @@ Medianas de 5 repeticiones. Datos completos en `resultados/gpu_*.csv`. El total 
   - De 1000 a 10 000 puntos el kernel tarda 15 veces más para 10 veces más trabajo. Sin comprobar la causa.
 - **Inicialización.** Entre 0,21 y 0,25 s, más que el cálculo entero. Incluyéndola, el speedup con bloques de 32 baja a 3,8 (pequeño), 20 (mediano) y 16 (grande), y en el caso pequeño gana OpenMP.
 - **Amdahl.** En el caso grande, la derivación (0,160 s, en la CPU) ya tarda más que todo el paso 3 en la GPU. Contándola, el speedup baja de 42 a 19.
+
+---
+
+## Decisión 23. Qué se hace después de B2 (fase B2-opt)
+
+**Opciones.**
+- **A. B2-opt y después B3.** Aprovecha que el efecto del bloque está sin explicar, y B3 se mide ya con el kernel mejorado.
+- **B. B3 y luego B2-opt si queda tiempo.** Asegura antes un apartado que vale el 20 %, pero habría que repetir sus medidas.
+- **C. B3 y terminar sin la parte opcional.**
+
+**Recomendada:** A. **Elegida: A.**
+
+**Ocupación del kernel base** (`--ptxas-options=-v`): 44 registros por hilo, sin memoria compartida ni registros volcados a memoria (*spill*).
+- Cada multiprocesador de la RTX 2080 Ti tiene 256 KB de registros y admite 1024 hilos activos: hasta 64 registros de 4 bytes por hilo. Con 44 caben los 1024, así que la ocupación es la máxima con los bloques medidos (potencias de 2 entre 32 y 1024).
+- Por tanto, reducir registros no aumentaría los hilos activos, y la ocupación no explica las diferencias entre tamaños de bloque.
+
+**Optimizaciones candidatas, en orden.**
+1. Hilos vecinos con la misma derivada (opción B de la decisión 20). Es la opción `-k 1`; `-k 0` conserva el orden original para poder comparar. Barrido `gpu_vecinos`.
+2. Exponentes de 1 byte en vez de 4, en las tres versiones.
+3. Coordenadas traspuestas en la GPU. Solo tiene sentido con la 1.
+4. Guardar solo los exponentes distintos de 0. Cambia la decisión 4 y obliga a repetir las medidas de la CPU.
 
 ---
 

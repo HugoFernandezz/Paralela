@@ -22,9 +22,9 @@ static void comprobar_cuda(cudaError_t error, const char *llamada, int linea)
 
 // PASO 3 en la GPU. Cada hilo calcula un único valor: la derivada d en el punto
 // p (decisión 19). Es el cuerpo de los dos bucles externos de ejecucion_CPU().
-// No hay carreras: cada hilo escribe solo en resultado[id].
+// No hay carreras: cada hilo escribe solo en la posición de su par (p, d).
 // g y pts llegan por copia, y sus punteros apuntan a memoria de la GPU.
-__global__ void kernel_gradiente(Polinomios g, Puntos pts, type_data *resultado)
+__global__ void kernel_gradiente(Polinomios g, Puntos pts, type_data *resultado, int vecinos)
 {
 	TYPE_DATA N = g.num_variables, D = g.num_polinomios, P = pts.num_puntos, p, d, r;
 	TYPE_DATA id = (TYPE_DATA) blockIdx.x * blockDim.x + threadIdx.x;	// número global del hilo
@@ -32,16 +32,23 @@ __global__ void kernel_gradiente(Polinomios g, Puntos pts, type_data *resultado)
 	// El último bloque puede tener más hilos que valores quedan por calcular
 	if (id >= P * D)
 		return;
-	// Los hilos vecinos comparten el punto y calculan derivadas seguidas, el
-	// mismo orden que collapse(2) en OpenMP (decisión 20)
-	p = id / D;
-	d = id % D;
+	if (vecinos == VECINOS_MISMO_PUNTO) {
+		// Derivadas seguidas del mismo punto, el orden de collapse(2) en OpenMP
+		// (decisión 20). Cada hilo lee monomios distintos.
+		p = id / D;
+		d = id % D;
+	} else {
+		// Puntos seguidos de la misma derivada: los hilos vecinos leen los mismos
+		// monomios y dan las mismas vueltas a los bucles, así que no divergen
+		d = id / P;
+		p = id % P;
+	}
 
 	const type_data *x = &pts.coord[p * N];	// coordenadas del punto p
 	type_data suma = 0;
 	for (r = g.inicio[d]; r < g.inicio[d + 1]; r++)
 		suma += valor_monomio(&g, r, x);
-	resultado[id] = suma;	// id = p*D + d, la misma posición que en la CPU
+	resultado[p * D + d] = suma;	// la misma posición que en la CPU
 }
 
 // Reserva memoria en la GPU. Un polinomio nulo tiene 0 monomios: se pide al
@@ -84,12 +91,12 @@ void inicializar_GPU(TYPE_DATA tam_bloque)
 	// no se cuente después como tiempo de cálculo.
 	memset(&g_vacio, 0, sizeof(g_vacio));
 	memset(&pts_vacio, 0, sizeof(pts_vacio));
-	kernel_gradiente<<<1, 1>>>(g_vacio, pts_vacio, NULL);
+	kernel_gradiente<<<1, 1>>>(g_vacio, pts_vacio, NULL, VECINOS_MISMO_PUNTO);
 	COMPROBAR(cudaGetLastError());
 	COMPROBAR(cudaDeviceSynchronize());
 }
 
-type_data *ejecucion_GPU(const Polinomios *g, const Puntos *pts, TYPE_DATA tam_bloque, TiemposGPU *tiempos)
+type_data *ejecucion_GPU(const Polinomios *g, const Puntos *pts, TYPE_DATA tam_bloque, int vecinos, TiemposGPU *tiempos)
 {
 	TYPE_DATA N = g->num_variables, D = g->num_polinomios, M = g->num_monomios, P = pts->num_puntos;
 	TYPE_DATA num_bloques = (P * D + tam_bloque - 1) / tam_bloque;	// división redondeada hacia arriba
@@ -129,7 +136,7 @@ type_data *ejecucion_GPU(const Polinomios *g, const Puntos *pts, TYPE_DATA tam_b
 
 	// 3. Cálculo: num_bloques bloques de tam_bloque hilos. El lanzamiento no
 	// devuelve nada, así que su error se consulta aparte
-	kernel_gradiente<<<(unsigned int) num_bloques, (unsigned int) tam_bloque>>>(g_gpu, pts_gpu, resultado_gpu);
+	kernel_gradiente<<<(unsigned int) num_bloques, (unsigned int) tam_bloque>>>(g_gpu, pts_gpu, resultado_gpu, vecinos);
 	COMPROBAR(cudaGetLastError());
 	COMPROBAR(cudaEventRecord(tras_kernel));
 

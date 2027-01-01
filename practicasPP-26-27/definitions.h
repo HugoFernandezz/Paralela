@@ -73,6 +73,10 @@ typedef struct {
 #define HILOS_POR_DEFECTO 1
 #define TAM_BLOQUE_POR_DEFECTO 256
 
+// Qué comparten los hilos vecinos en la GPU (opción -k, decisiones 20 y 23)
+#define VECINOS_MISMO_PUNTO 0
+#define VECINOS_MISMA_DERIVADA 1
+
 // Error máximo admitido al comparar con la versión secuencial (opción -r).
 // Un float tiene unas 7 cifras, y cada suma acumula redondeo (decisión 5)
 #define TOLERANCIA 1e-4

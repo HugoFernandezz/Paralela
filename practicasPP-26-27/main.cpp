@@ -11,7 +11,7 @@ using namespace std;
 
 static void mostrar_uso(const char *programa)
 {
-	printf("Uso: %s (-f FICHERO | -g N,K,M,P,s,SEMILLA) [-m MODO] [-t HILOS|EXTxINT] [-u] [-b BLOQUE] [-c CSV] [-r] [-d] [-v] [-h]\n", programa);
+	printf("Uso: %s (-f FICHERO | -g N,K,M,P,s,SEMILLA) [-m MODO] [-t HILOS|EXTxINT] [-u] [-b BLOQUE] [-k VECINOS] [-c CSV] [-r] [-d] [-v] [-h]\n", programa);
 	printf("\t<Params>\n");
 	printf("\t\t-f FICHERO\tfichero de entrada con las funciones y los puntos\n");
 	printf("\t\t-g N,K,M,P,s,SEMILLA\tgenera K funciones de M monomios en N variables\n");
@@ -23,6 +23,7 @@ static void mostrar_uso(const char *programa)
 	printf("\t\t-u\t\tOpenMP con collapse: une los bucles de puntos y derivadas\n");
 	printf("\t\t-r\t\tcompara el resultado con el de la version secuencial\n");
 	printf("\t\t-b BLOQUE\thilos por bloque en la GPU (por defecto %d)\n", TAM_BLOQUE_POR_DEFECTO);
+	printf("\t\t-k VECINOS\tque comparten los hilos vecinos en la GPU: 0 el punto (por defecto), 1 la derivada\n");
 	printf("\t\t-d\t\tmuestra las funciones y los puntos leídos\n");
 	printf("\t\t-v\t\tOutput version information and exit\n");
 	printf("\t\t-h\t\tmuestra esta ayuda y termina\n");
@@ -103,9 +104,9 @@ static void escribir_fila_csv(const char *csv, const char *fichero, const Parame
 int main (int argc, char **argv){
 
 	char c;
-	int i, data_print = 0, unir_bucles = 0, comparar = 0, correcto = 1;
+	int i, data_print = 0, unir_bucles = 0, comparar = 0, correcto = 1, vecinos = VECINOS_MISMO_PUNTO;
 	TYPE_DATA mode, blockSize, th, th_interno = 0;
-	char variante[MAX_CADENA] = "-";	// versión de OpenMP usada, para el CSV
+	char variante[MAX_CADENA] = "-";	// versión de OpenMP o de la GPU, para el CSV
 	const char *fichero = NULL, *texto_generador = NULL, *fichero_csv = NULL;
 	ParametrosGenerador gen;
 	Polinomios funciones, derivadas;
@@ -117,11 +118,11 @@ int main (int argc, char **argv){
 	mode = MODO_SECUENCIAL;
 	th = HILOS_POR_DEFECTO;
 	blockSize = TAM_BLOQUE_POR_DEFECTO;
-	// Cada opción es una letra precedida de '-'. Las opciones -f, -g, -c, -m, -t
-	// y -b llevan su valor en el argumento siguiente.
+	// Cada opción es una letra precedida de '-'. Las opciones -f, -g, -c, -m, -t,
+	// -b y -k llevan su valor en el argumento siguiente.
 	for (i = 1; i < argc; i++) {
 		c = (argv[i][0] == '-' && strlen(argv[i]) == 2) ? argv[i][1] : 0;
-		if (c == 'f' || c == 'g' || c == 'c' || c == 'm' || c == 't' || c == 'b') {
+		if (c == 'f' || c == 'g' || c == 'c' || c == 'm' || c == 't' || c == 'b' || c == 'k') {
 			if (i + 1 >= argc) {
 				fprintf(stderr, "Falta el valor de la opción %s\n", argv[i]);
 				return 1;
@@ -149,6 +150,9 @@ int main (int argc, char **argv){
 				break;
 			case 'b':
 				blockSize = (TYPE_DATA) atol(argv[i]);
+				break;
+			case 'k':
+				vecinos = atoi(argv[i]);
 				break;
 			case 'u':
 				unir_bucles = 1;
@@ -182,6 +186,10 @@ int main (int argc, char **argv){
 	// El modo se comprueba antes de leer, para no cargar un fichero grande en balde
 	if (mode > MODO_GPU) {
 		fprintf(stderr, "Wrong mode type: %lu.  Use -h for help.\n", mode);
+		return 1;
+	}
+	if (vecinos != VECINOS_MISMO_PUNTO && vecinos != VECINOS_MISMA_DERIVADA) {
+		fprintf(stderr, "Valor de -k no válido: %d (se esperaba 0 o 1)\n", vecinos);
 		return 1;
 	}
 	if (unir_bucles && th_interno > 0) {
@@ -249,7 +257,8 @@ int main (int argc, char **argv){
 			time_end = wtime() - time_init;
 			break;
 		case MODO_GPU:
-			printf("\n EJECUCION AlGORITHM GPU MODE (bloques de %lu hilos)...\n", blockSize);
+			snprintf(variante, sizeof(variante), "%s", vecinos == VECINOS_MISMO_PUNTO ? "punto" : "derivada");
+			printf("\n EJECUCION AlGORITHM GPU MODE (bloques de %lu hilos, vecinos por %s)...\n", blockSize, variante);
 			printf("*************************************\n");
 			// Preparar la GPU se mide aparte: ocurre una vez por ejecución del
 			// programa y no depende del tamaño del problema (decisión 22)
@@ -257,7 +266,7 @@ int main (int argc, char **argv){
 			inicializar_GPU(blockSize);
 			tiempo_inicializacion = wtime() - time_init;
 			time_init = wtime();
-			resultado = ejecucion_GPU(&derivadas, &puntos, blockSize, &tgpu);
+			resultado = ejecucion_GPU(&derivadas, &puntos, blockSize, vecinos, &tgpu);
 			time_end = wtime() - time_init;
 			printf("Inicializacion de la GPU (aparte): %f seg\n", tiempo_inicializacion);
 			printf("Copia CPU -> GPU: %f seg\n", tgpu.t_cpu_gpu);

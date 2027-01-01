@@ -79,8 +79,8 @@ resumir() {
 
 # desglose CSV
 # Para cada configuración, la mediana de cada parte del tiempo de la GPU y el
-# speedup del total (t_paso3) respecto a la versión secuencial del mismo tamaño,
-# que tiene que estar en el CSV. t_otros son las reservas y liberaciones. La
+# speedup del total (t_paso3) respecto a la versión secuencial del mismo tamaño
+# ("-" si no está en el CSV). t_otros son las reservas y liberaciones. La
 # inicialización no está incluida en t_total (decisión 22).
 desglose() {
 	awk -F, '
@@ -93,11 +93,11 @@ desglose() {
 			}
 			return (m % 2) ? v[(m + 1) / 2] : (v[m / 2] + v[m / 2 + 1]) / 2
 		}
-		BEGIN { print "N,K,M,P,modo,hilos,bloque,t_inicializacion,t_cpu_gpu,t_kernel,t_gpu_cpu,t_otros,t_total,speedup" }
+		BEGIN { print "N,K,M,P,modo,hilos,bloque,variante,t_inicializacion,t_cpu_gpu,t_kernel,t_gpu_cpu,t_otros,t_total,speedup" }
 		FNR == 1 { next }
 		{
 			tam = $5 "," $6 "," $7 "," $8
-			k = tam "," $2 "," $3 "," (($2 == "2") ? $4 : "-")
+			k = tam "," $2 "," $3 "," (($2 == "2") ? $4 : "-") "," $15
 			if (!(k in n)) { orden[++total] = k; tamano[k] = tam; modo[k] = $2 }
 			i = ++n[k]
 			dato[k, "total", i] = $14 + 0
@@ -119,7 +119,8 @@ desglose() {
 					partes = sprintf("%.6f,%.6f,%.6f,%.6f,%.6f", mediana_de(k, "ini"), mediana_de(k, "envio"), mediana_de(k, "kernel"), mediana_de(k, "vuelta"), mediana_de(k, "otros"))
 				else
 					partes = "-,-,-,-,-"
-				printf "%s,%s,%.6f,%.2f\n", k, partes, t, sec[tamano[k]] / t
+				s = (tamano[k] in sec) ? sprintf("%.2f", sec[tamano[k]] / t) : "-"
+				printf "%s,%s,%.6f,%s\n", k, partes, t, s
 			}
 		}' "$1"
 }
@@ -241,8 +242,26 @@ case "$1" in
 		done
 		desglose $CSV | tee $DIR_RESULTADOS/gpu_puntos_desglose.csv
 		;;
+	gpu_vecinos)
+		# Primera optimización (decisión 23): hilos vecinos con el mismo punto
+		# (-k 0) o con la misma derivada (-k 1), con cada tamaño de bloque.
+		CSV=$DIR_RESULTADOS/gpu_vecinos.csv
+		rm -f $CSV
+		medir_tamanos $CSV 5 0 1
+		for k in 0 1; do
+			for b in 32 64 128 256 512 1024; do
+				medir_tamanos $CSV 5 2 1 -b $b -k $k
+			done
+			# Con 10000 puntos el kernel tardaba 15 veces más que con 1000. Sin la
+			# versión secuencial, que tarda casi un minuto por ejecución.
+			for b in 32 256; do
+				medir $CSV 5 2 1 300 1 3000 10000 -b $b -k $k
+			done
+		done
+		desglose $CSV | tee $DIR_RESULTADOS/gpu_vecinos_desglose.csv
+		;;
 	*)
-		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos"
+		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos|gpu_vecinos"
 		exit 1
 		;;
 esac
