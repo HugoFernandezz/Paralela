@@ -23,6 +23,8 @@ extern void leer_parametros_generador(const char *texto, ParametrosGenerador *ge
 extern void generar_entrada(const ParametrosGenerador *gen, Polinomios *funciones, Puntos *puntos);
 // derivación simbólica (PASO 1 y PASO 2)
 extern void derivar(const Polinomios *f, Polinomios *g);
+// validación de las versiones paralelas (opción -r)
+extern int comparar_resultados(const type_data *referencia, const type_data *resultado, TYPE_DATA total);
 // impresión legible
 extern void imprimir_polinomio(const Polinomios *p, TYPE_DATA k);
 extern void imprimir_funciones(const Polinomios *f);

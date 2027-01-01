@@ -28,6 +28,10 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 12 | A4 | Repeticiones y CSV | A: una fila por ejecución, el script repite |
 | 13 | A5 | Términos semejantes en la entrada | B: agruparlos al leer un fichero |
 | 14 | A5 | Derivación lenta (acceso con salto N) | A: recorrer `exp` por filas |
+| 15 | B1 | Qué bucle se paraleliza en OpenMP | A: el de puntos |
+| 16 | B1 | Reparto de iteraciones (`schedule`) | C: `schedule(runtime)`, con `static` por defecto en los barridos |
+| 17 | B1 | Cómo se programa el anidado y `collapse` | B: tres funciones cortas |
+| 18 | B1 | Colocación de los hilos en el barrido de 1 a 12 | A: `close` (y comparar con `spread` y sin fijar) |
 
 ---
 
@@ -355,6 +359,73 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 
 ---
 
+## Decisión 15. Qué bucle se paraleliza en OpenMP (fase B1)
+
+**Contexto.** El paso 3 tiene tres bucles: puntos → derivadas → monomios.
+
+**Opciones.**
+- **A. Puntos.** Cada hilo calcula filas completas de `resultado`.
+  - A favor: los hilos se crean una sola vez, todos los puntos cuestan lo mismo y no hay condiciones de carrera.
+  - En contra: con P = 1 no hay paralelismo. Con P = 100 y 12 hilos, alguno calcula 9 puntos, así que el speedup no pasa de 100/9 ≈ 11,1.
+- **B. Derivadas.**
+  - A favor: funciona con P = 1 y tampoco hay carreras.
+  - En contra: se abre una región paralela por punto, y las derivadas tienen distinto número de monomios.
+- **C. Monomios, con `reduction(+:suma)`.**
+  - A favor: es el ejemplo clásico de reducción.
+  - En contra: son unos 40 monomios por derivada (entre 9 y 52 µs), un trabajo comparable al coste de crear y sincronizar los hilos. Además cambia el orden de las sumas y, con él, el redondeo.
+
+**Recomendada:** A. **Elegida: A.**
+
+**Consecuencias.** Cada suma la hace un solo hilo y en el mismo orden que en la versión secuencial, así que el resultado debería ser idéntico. La opción B se mide igualmente como anidado 1×12.
+
+---
+
+## Decisión 16. Reparto de iteraciones (fase B1)
+
+**Opciones.**
+- **A. `static` fijo.** Casi sin coste y adecuado si todas las iteraciones cuestan igual, pero no se demuestra con datos.
+- **B. `dynamic` fijo.** Compensa si el coste es desigual; aquí solo añade sincronización y empeora la localidad.
+- **C. `schedule(runtime)`.** El reparto se elige con `OMP_SCHEDULE`, sin recompilar. Hay que fijar siempre la variable: si falta, g++ usa `dynamic,1`.
+
+**Recomendada:** C. **Elegida: C.** Todos los barridos usan `static`, salvo `omp_reparto`, que compara `static`, `dynamic` y `guided`.
+
+---
+
+## Decisión 17. Cómo se programa el anidado y `collapse` (fase B1)
+
+**Opciones.**
+- **A. Una función con `if`** según la variante. Menos funciones, pero mezcla tres esquemas.
+- **B. Tres funciones cortas:** `ejecucion_OMP`, `ejecucion_OMP_anidado` y `ejecucion_OMP_collapse`. Cada una se compara línea a línea con la secuencial, a costa de repetir el cálculo.
+- **C. Solo la anidada**, con 12×1 como caso de un nivel. La versión simple pagaría el coste de la segunda región.
+
+**Recomendada:** B. **Elegida: B.**
+
+**Consecuencias.** Se eligen con `-t 12`, `-t 3x4` y `-t 12 -u`. En el caso grande, `collapse` reparte 100 000 iteraciones en lugar de 100, así que evita el límite de 11,1 de la decisión 15.
+
+---
+
+## Decisión 18. Colocación de los hilos (fase B1)
+
+**Contexto.** luna tiene dos sockets de 6 núcleos, cada uno con su memoria y su L3. Linux coloca cada página en el nodo del hilo que la escribe primero, y `derivar()` es secuencial: el gradiente quedará normalmente en un solo nodo.
+
+**Opciones para el barrido de 1 a 12 hilos.**
+- **A. `close`.** Llena un socket y después el otro: la curva muestra qué pasa al pasar de 6 a 7 hilos.
+- **B. `spread`.** Alterna sockets desde 2 hilos. Aprovecha antes las dos L3, pero mezcla el escalado con el efecto NUMA.
+- **C. Sin fijar.** Decide Linux, con más variación entre medidas.
+
+**Recomendada:** A. **Elegida: A.** El barrido `omp_afinidad` compara las tres con 2, 4, 6, 8 y 12 hilos.
+
+---
+
+## Detalles menores de B1
+
+- **Validación (`-r`).** Ejecuta también la versión secuencial, después de la medida, y compara. El error es |a − b| / max(|a|, 1), con tolerancia 1e-4. Si falla, el programa termina con código 1. Servirá igual para CUDA.
+- **CSV.** Columnas nuevas al final: `variante`, `reparto`, `lugares` y `afinidad`. En el anidado, `hilos` es el total (externos × internos). Las comas de las variables de OpenMP se escriben como `:`.
+- **Barridos.** `omp_hilos`, `omp_reparto`, `omp_anidado` y `omp_afinidad`. Cada uno mide también la versión secuencial, y el speedup se calcula contra ella.
+- **Afinidad del anidado.** `OMP_PROC_BIND=spread,close`: separa los hilos externos y coloca junto a cada uno su equipo interno.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -434,7 +505,9 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] A5: validar el sistema del enunciado, la agrupación de términos, la nueva derivación (salida igual que antes y tiempo menor) y el barrido `referencia_sistemas`.
   - La derivación del caso grande baja de 0,45 s a 0,163 s, y la salida es idéntica a la anterior.
   - Jacobiano con K = 4, N = 300, M = 3000 y P = 250: mediana de 5,496 s, frente a 5,408 s con K = 1 y P = 1000 (el mismo trabajo).
-- [ ] Cerrar la Parte A (lo decide el alumno) antes de empezar B1.
+- [x] Cerrar la Parte A (lo decide el alumno) antes de empezar B1.
+- [ ] B1: validar en luna las tres versiones OpenMP con `-r`.
+- [ ] B1: ejecutar los cuatro barridos y analizar los resultados.
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.

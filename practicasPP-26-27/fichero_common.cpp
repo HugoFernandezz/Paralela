@@ -555,3 +555,32 @@ void imprimir_puntos(const Puntos *pts)
 		printf(")\n");
 	}
 }
+
+/* ------------------------------------------------------------------ */
+/* Validación                                                          */
+/* ------------------------------------------------------------------ */
+
+// Compara un resultado paralelo con el secuencial. Devuelve 1 si todos los
+// valores están dentro de la tolerancia y 0 si no.
+// El error es |a - b| / max(|a|, 1): relativo en los valores grandes y absoluto
+// en los pequeños, porque dividir por un valor casi nulo dispararía el error.
+int comparar_resultados(const type_data *referencia, const type_data *resultado, TYPE_DATA total)
+{
+	TYPE_DATA i, distintos = 0, fuera = 0;
+	double error, error_maximo = 0;
+
+	for (i = 0; i < total; i++) {
+		if (resultado[i] == referencia[i])
+			continue;
+		distintos++;
+		error = fabs((double) resultado[i] - referencia[i]) / fmax(fabs((double) referencia[i]), 1.0);
+		if (!(error <= TOLERANCIA))	// escrito así, un NaN también cuenta como fallo
+			fuera++;
+		if (error > error_maximo)
+			error_maximo = error;
+	}
+	printf("\nCOMPARACION CON LA VERSION SECUENCIAL: %s\n", fuera == 0 ? "CORRECTO" : "ERROR");
+	printf("%lu valores, %lu distintos, %lu fuera de tolerancia (%g), error maximo %g\n",
+	       total, distintos, fuera, TOLERANCIA, error_maximo);
+	return fuera == 0;
+}

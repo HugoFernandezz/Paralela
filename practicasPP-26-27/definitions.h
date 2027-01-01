@@ -73,5 +73,9 @@ typedef struct {
 #define HILOS_POR_DEFECTO 1
 #define TAM_BLOQUE_POR_DEFECTO 256
 
+// Error máximo admitido al comparar con la versión secuencial (opción -r).
+// Un float tiene unas 7 cifras, y cada suma acumula redondeo (decisión 5)
+#define TOLERANCIA 1e-4
+
 #define BYTES_POR_MB (1024.0 * 1024.0)
 #endif
