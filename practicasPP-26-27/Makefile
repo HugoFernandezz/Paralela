@@ -96,6 +96,11 @@ endif
 WARNFLAGS      := -Wall
 NVCC_WARNFLAGS := -Xcompiler -Wall
 
+# Funciones y bucles alineados en memoria. Sin esto, el mismo codigo tarda hasta un
+# 20% mas segun la direccion en la que quede dentro del ejecutable, y las versiones
+# no son comparables. Solo para g++: nvcc no conoce estas opciones.
+ALIGNFLAGS     := -falign-functions=64 -falign-loops=32
+
 
 # Common includes and paths for CUDA
 INCLUDES      := -I$(CUDA_INC_PATH)  
@@ -106,22 +111,22 @@ all: build
 build: fichero_ejecutable
 
 wtime.o: wtime.cpp
-	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) -fopenmp $<
+	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) $(ALIGNFLAGS) -fopenmp $<
 
 fichero_common.o: fichero_common.cpp
-	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) -fopenmp $<
+	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) $(ALIGNFLAGS) -fopenmp $<
 
 fichero_omp.o: fichero_omp.cpp
-	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) -fopenmp $<
+	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) $(ALIGNFLAGS) -fopenmp $<
 
 fichero_gpu.o: fichero_gpu.cu
 	$(NVCC) $(CCFLAGS) $(GENCODE_FLAGS) $(EXTRA_CCFLAGS) $(INCLUDES) -o $@ -c $(NVCC_WARNFLAGS) -Xptxas -dlcm=ca $<
 
 fichero_cpu.o: fichero_cpu.cpp
-	$(GCC) $(CCFLAGS) $(INCLUDES) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) -fopenmp $<
+	$(GCC) $(CCFLAGS) $(INCLUDES) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) $(ALIGNFLAGS) -fopenmp $<
 
 main.o: main.cpp
-	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) -fopenmp $<
+	$(GCC) $(CCFLAGS) $(EXTRA_CCFLAGS) -o $@ -c $(WARNFLAGS) $(ALIGNFLAGS) -fopenmp $<
 
 fichero_ejecutable: main.o wtime.o fichero_common.o fichero_cpu.o fichero_omp.o fichero_gpu.o
 	$(GCC) $(CCFLAGS) -o $@ $+ $(LDFLAGS) $(EXTRA_LDFLAGS)

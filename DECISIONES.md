@@ -422,6 +422,9 @@ Para comparar memoria se usa este ejemplo: N = 1000, M = 10⁴ y s = 5 variables
 - **Validación (`-r`).** Ejecuta también la versión secuencial, después de la medida, y compara. El error es |a − b| / max(|a|, 1), con tolerancia 1e-4. Si falla, el programa termina con código 1. Servirá igual para CUDA.
 - **CSV.** Columnas nuevas al final: `variante`, `reparto`, `lugares` y `afinidad`. En el anidado, `hilos` es el total (externos × internos). Las comas de las variables de OpenMP se escriben como `:`.
 - **Barridos.** `omp_hilos`, `omp_reparto`, `omp_anidado` y `omp_afinidad`. Cada uno mide también la versión secuencial, y el speedup se calcula contra ella.
+- **Alineación del código (Makefile).** Las versiones de CPU se compilan con `-falign-functions=64 -falign-loops=32`.
+  - Al añadir OpenMP, la versión secuencial pasó de 0,874 s a 1,047 s en el caso pequeño sin haber cambiado: `objdump` da el mismo código máquina, pero en otra dirección del ejecutable. Con esa referencia salían speedups falsos de 14 con 12 hilos.
+  - Con el código alineado, la secuencial, la de un nivel, la anidada 1×1 y `collapse` tardan lo mismo con un hilo (1,084 s con N = 300, M = 3000, P = 200; sin alinear, entre 1,08 s y 1,20 s).
 - **Afinidad del anidado.** `OMP_PROC_BIND=spread,close`: separa los hilos externos y coloca junto a cada uno su equipo interno.
 
 ---
@@ -506,8 +509,9 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
   - La derivación del caso grande baja de 0,45 s a 0,163 s, y la salida es idéntica a la anterior.
   - Jacobiano con K = 4, N = 300, M = 3000 y P = 250: mediana de 5,496 s, frente a 5,408 s con K = 1 y P = 1000 (el mismo trabajo).
 - [x] Cerrar la Parte A (lo decide el alumno) antes de empezar B1.
-- [ ] B1: validar en luna las tres versiones OpenMP con `-r`.
-- [ ] B1: ejecutar los cuatro barridos y analizar los resultados.
+- [x] B1: validar en luna las tres versiones OpenMP con `-r`: 0 valores distintos en todas.
+- [ ] B1: repetir los cuatro barridos con el código alineado y analizar los resultados.
+- [ ] B1: explicar por qué el anidado tarda cerca de un 50 % más de lo esperado.
 - [ ] B2-opt (opcional): trasponer `resultado` y `coord` (una derivada o variable por fila) para que los accesos de un hilo por punto sean coalescentes, y medirlo.
 - [ ] B1/B2-opt (opcional): intercambio de bucles o *tiling* del paso 3 para gradientes que no caben en la caché (decisión 10).
 - [ ] B2-opt (opcional): probar el gradiente implícito con productos parciales (opción B de la decisión 8) y medirlo contra A.
