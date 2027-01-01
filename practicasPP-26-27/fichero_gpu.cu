@@ -22,6 +22,9 @@ static void comprobar_cuda(cudaError_t error, const char *llamada, int linea)
 
 // PASO 3 en la GPU. Cada hilo calcula un único valor: la derivada d en el punto
 // p (decisión 19). Es el cuerpo de los dos bucles externos de ejecucion_CPU().
+// En un sistema de K funciones, d recorre las K·N derivadas del Jacobiano, con
+// d = k*N + j para la función k y la variable j: un solo lanzamiento calcula el
+// sistema entero (decisión 25). Con K = 1 es el gradiente.
 // No hay carreras: cada hilo escribe solo en la posición de su par (p, d).
 // g y pts llegan por copia, y sus punteros apuntan a memoria de la GPU.
 __global__ void kernel_gradiente(Polinomios g, Puntos pts, type_data *resultado, int vecinos)

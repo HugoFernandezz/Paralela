@@ -38,6 +38,8 @@ Aquí queda cada decisión de diseño: qué había que decidir, qué opciones ha
 | 22 | B2 | Qué incluye el tiempo total de la GPU | A: todo menos la inicialización, que se mide aparte |
 | 23 | B2-opt | Qué se hace después de B2 | A: optimizar el kernel, una mejora cada vez, y después B3 |
 | 24 | B2-opt | Exponentes de 1 byte | C: no hacerlo, cerrar B2-opt y pasar a B3 |
+| 25 | B3 | Cómo se reparten las K funciones de un sistema | A: todas las derivadas juntas, `d = k*N + j` |
+| 26 | B3 | Qué se mide en los sistemas | C: mismo trabajo total y sistema creciente |
 
 ---
 
@@ -624,6 +626,30 @@ Validada con `-r`: 0 valores distintos. Medianas de 5 repeticiones, en `resultad
 - **Con 10 000 puntos** (bloque de 256) el kernel baja de 1260 ms a 94 ms, y ya no crece más que el trabajo: 7 veces más tiempo que con 1000 puntos.
 - **Nuevo cuello de botella.** En el caso grande, copiar los datos a la GPU (24,5 ms) ya es el 53 % del total.
 - **Valores por defecto nuevos:** `-k 1` y bloques de 64. Los barridos `gpu_bloques` y `gpu_puntos` fijan `-k 0`, para seguir midiendo el kernel base.
+
+---
+
+## Decisión 25. Cómo se reparten las K funciones de un sistema (fase B3)
+
+**Opciones.**
+- **A. Todas las derivadas juntas.** `d` recorre las K·N derivadas del Jacobiano, con `k = d / N` y `j = d % N`.
+  - A favor: el mismo código para gradiente y Jacobiano, una sola región paralela, un solo lanzamiento de kernel y una sola copia de datos. Reparte bien aunque las funciones tengan distinto número de monomios.
+  - En contra: el bucle de las funciones no se ve en el código.
+- **B. Una función cada vez.** Se ve claramente que es un sistema, y en la GPU se podría copiar cada función por separado si el sistema no cupiera. Pero son K regiones paralelas y K lanzamientos, con una espera al final de cada uno.
+- **C. Un nivel explícito para las funciones** (`collapse(3)`; `p`, `k` y `j` en CUDA). El mismo reparto que A con más código.
+
+**Recomendada:** A. **Elegida: A.** Los comentarios de `fichero_omp.cpp` y del kernel indican dónde está cada función.
+
+---
+
+## Decisión 26. Qué se mide en los sistemas (fase B3)
+
+**Opciones.** Con N = 300 y M = 3000 por función, en secuencial, OpenMP con 12 hilos (un nivel y `collapse`) y GPU:
+- **A. Mismo trabajo total:** K = 1, 2, 4 y 8 con P = 1000, 500, 250 y 125. Mide solo lo que cuesta tener más funciones.
+- **B. Sistema creciente:** K = 1, 2, 4, 8 y 16 con P = 250. Es el caso real, pero mezcla más trabajo con más memoria (de 14 a 220 MB de gradiente).
+- **C. Los dos.**
+
+**Recomendada:** C. **Elegida: C.** Barridos `sistemas_trabajo` y `sistemas_crecientes`.
 
 ---
 

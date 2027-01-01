@@ -125,6 +125,24 @@ desglose() {
 		}' "$1"
 }
 
+# medir_sistemas NOMBRE K:P...
+# Mide cada caso en secuencial, GPU y OpenMP con 12 hilos (un nivel y collapse).
+# OpenMP va al final, para que su afinidad no afecte a las otras medidas.
+medir_sistemas() {
+	local csv=$DIR_RESULTADOS/$1.csv caso
+	rm -f $csv
+	for caso in "${@:2}"; do
+		medir $csv 5 0 1 300 ${caso%:*} 3000 ${caso#*:}
+		medir $csv 5 2 1 300 ${caso%:*} 3000 ${caso#*:}
+	done
+	entorno_omp static close
+	for caso in "${@:2}"; do
+		medir $csv 5 1 12 300 ${caso%:*} 3000 ${caso#*:}
+		medir $csv 5 1 12 300 ${caso%:*} 3000 ${caso#*:} -u
+	done
+	desglose $csv | tee $DIR_RESULTADOS/$1_desglose.csv
+}
+
 mkdir -p $DIR_RESULTADOS
 case "$1" in
 	calibracion)
@@ -260,8 +278,18 @@ case "$1" in
 		done
 		desglose $CSV | tee $DIR_RESULTADOS/gpu_vecinos_desglose.csv
 		;;
+	# Barridos de sistemas de ecuaciones (fase B3, decisión 26), con N=300 y
+	# M=3000 monomios por función. Cada caso es K:P (funciones:puntos).
+	sistemas_trabajo)
+		# K·P constante: el mismo trabajo total repartido en más funciones
+		medir_sistemas sistemas_trabajo 1:1000 2:500 4:250 8:125
+		;;
+	sistemas_crecientes)
+		# P fijo: el trabajo y el gradiente (de 14 a 220 MB) crecen con K
+		medir_sistemas sistemas_crecientes 1:250 2:250 4:250 8:250 16:250
+		;;
 	*)
-		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos|gpu_vecinos"
+		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos|gpu_vecinos|sistemas_trabajo|sistemas_crecientes"
 		exit 1
 		;;
 esac

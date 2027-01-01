@@ -8,6 +8,10 @@
 // PASO 3, versiones OpenMP. Las tres son copias de ejecucion_CPU() con
 // directivas (decisión 17) y devuelven el mismo array: resultado[P * K*N].
 //
+// Sistemas de K funciones (decisión 25): el bucle de d recorre las K·N derivadas
+// del Jacobiano, con d = k*N + j para la función k y la variable j. Así todo el
+// sistema se reparte en la misma región paralela, y con K = 1 es el gradiente.
+//
 // Común a las tres:
 // - default(none) obliga a decir de cada variable si es compartida o privada:
 //   si se olvida una, el programa no compila.
