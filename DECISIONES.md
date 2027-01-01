@@ -767,7 +767,7 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 ## Pendientes
 
 - [x] Recompilar con `type_data` = `double` y repetir las mediciones, para comparar con `float` (decisión 5). Barrido `precision`, que compila con `EXTRA_CCFLAGS=-DDATOS_DOUBLE`.
-- [ ] Repaso final: validar en luna el límite de los exponentes (se rechazan los mayores que `INT_MAX`, que antes se convertían en otro número sin avisar).
+- [x] Repaso final: validar en luna el límite de los exponentes (se rechazan los mayores que `INT_MAX`, que antes se convertían en otro número sin avisar).
 - [x] Aplicar en el Makefile `-O2` (decisión 1) y `-Wall` en lugar de `-w`.
 - [x] Validar en luna que la plantilla compila y se ejecuta (fase A0).
 - [x] Validar en luna que un kernel mínimo compilado con nvcc 12.6 corre con el driver 535 (fase A0).
