@@ -653,6 +653,37 @@ Validada con `-r`: 0 valores distintos. Medianas de 5 repeticiones, en `resultad
 
 ---
 
+## Resultados de B3 (sistemas de ecuaciones en luna)
+
+Validado con `-r`: 0 valores distintos en OpenMP (un nivel, `collapse` y anidado 3×4) y en la GPU, con el sistema del enunciado y con K = 8. Medianas de 5 repeticiones, N = 300 y M = 3000 por función.
+
+**Mismo trabajo total** (`sistemas_trabajo`), tiempo del paso 3 en ms y speedup:
+
+| K | P | Secuencial | OpenMP, 12 hilos | OpenMP `collapse` | GPU | Copia a la GPU | Kernel |
+|---|---|---|---|---|---|---|---|
+| 1 | 1000 | 5424 | 470 (11,5) | 470 (11,5) | 18,4 (294) | 2,8 | 13,1 |
+| 2 | 500 | 5487 | 480 (11,4) | 483 (11,4) | 20,9 (262) | 5,0 | 13,2 |
+| 4 | 250 | 5491 | 486 (11,3) | 505 (10,9) | 25,7 (213) | 9,0 | 13,5 |
+| 8 | 125 | 5491 | 504 (10,9) | 517 (10,6) | 35,6 (154) | 17,7 | 14,6 |
+
+**Sistema creciente** (`sistemas_crecientes`), P = 250:
+
+| K | Secuencial | OpenMP, 12 hilos | OpenMP `collapse` | GPU | Copia a la GPU | Kernel |
+|---|---|---|---|---|---|---|
+| 1 | 1356 | 115 (11,8) | 116 (11,7) | 9,0 (152) | 2,6 | 5,0 |
+| 2 | 2742 | 249 (11,0) | 256 (10,7) | 14,7 (187) | 4,9 | 7,6 |
+| 4 | 5488 | 485 (11,3) | 506 (10,9) | 25,9 (212) | 9,0 | 13,6 |
+| 8 | 10982 | 949 (11,6) | 1002 (11,0) | 49,1 (224) | 17,8 | 25,8 |
+| 16 | 22054 | 1929 (11,4) | 1996 (11,0) | 92,4 (239) | 35,3 | 49,2 |
+
+- **Repartir el mismo trabajo en más funciones casi no cuesta al calcular:** de K = 1 a K = 8, el secuencial sube un 1 %, OpenMP un 7 % y el kernel un 11 %.
+- **En la GPU lo que crece es la copia.** El gradiente ocupa K veces más y se copia entero aunque haya menos puntos: de 2,8 a 17,7 ms, la mitad del total con K = 8. Por eso el speedup baja de 294 a 154.
+- **Con P fijo, el speedup de la GPU sube con K** (de 152 a 239): con 16 veces más trabajo, la GPU solo tarda 10 veces más.
+- **OpenMP se mantiene entre 10,9 y 11,8.** Desde K = 2, `collapse` es entre un 1 % y un 6 % más lento que repartir puntos (causa no medida): con 125 puntos o más, los 12 hilos ya tienen trabajo de sobra.
+- **Los pasos 1 y 2 pasan a dominar.** Son secuenciales en las tres versiones y crecen con K: 0,23 s con K = 16, 2,5 veces lo que tarda la GPU en el paso 3. Contándolos, el speedup de la GPU baja de 239 a unos 69, y el de OpenMP de 11,4 a 10,3. Es la ley de Amdahl.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):
@@ -717,7 +748,7 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 
 ## Pendientes
 
-- [ ] Recompilar con `type_data` = `double` y repetir las mediciones, para comparar con `float` (decisión 5).
+- [ ] Recompilar con `type_data` = `double` y repetir las mediciones, para comparar con `float` (decisión 5). Preparado: barrido `precision`, que compila con `EXTRA_CCFLAGS=-DDATOS_DOUBLE`.
 - [x] Aplicar en el Makefile `-O2` (decisión 1) y `-Wall` en lugar de `-w`.
 - [x] Validar en luna que la plantilla compila y se ejecuta (fase A0).
 - [x] Validar en luna que un kernel mínimo compilado con nvcc 12.6 corre con el driver 535 (fase A0).
@@ -739,7 +770,7 @@ Coste del paso 3: unas P·s·M·N iteraciones del bucle interior.
 - [x] B2: validar en luna la versión CUDA con `-r`: 0 valores distintos en todos los casos.
 - [x] B2: ejecutar los barridos `gpu_bloques` y `gpu_puntos` y analizar los resultados.
 - [x] B2-opt (opcional): hilos vecinos con la misma derivada (opción B de la decisión 20).
-- [ ] B3: validar y medir el Jacobiano en OpenMP y CUDA.
+- [x] B3: validar y medir el Jacobiano en OpenMP y CUDA.
 
 **Mejoras descartadas al cerrar B2-opt (decisión 24). Sirven como trabajo futuro:**
 - [ ] B2-opt (opcional): exponentes de 1 byte.

@@ -143,6 +143,14 @@ medir_sistemas() {
 	desglose $csv | tee $DIR_RESULTADOS/$1_desglose.csv
 }
 
+# compilar [OPCIONES...]
+# Recompila todo, porque los .o no dependen de los .h. Si falla, el barrido para:
+# no se puede medir con un ejecutable de otro tipo.
+compilar() {
+	make clean > /dev/null
+	make "$@" > /dev/null || exit 1
+}
+
 mkdir -p $DIR_RESULTADOS
 case "$1" in
 	calibracion)
@@ -288,8 +296,28 @@ case "$1" in
 		# P fijo: el trabajo y el gradiente (de 14 a 220 MB) crecen con K
 		medir_sistemas sistemas_crecientes 1:250 2:250 4:250 8:250 16:250
 		;;
+	precision)
+		# float frente a double (decisión 5) en las tres versiones. Recompila con
+		# cada tipo; float va el último, para dejar el ejecutable normal.
+		for tipo in double float; do
+			if [ $tipo = double ]; then
+				compilar EXTRA_CCFLAGS=-DDATOS_DOUBLE
+			else
+				compilar
+			fi
+			CSV=$DIR_RESULTADOS/precision_$tipo.csv
+			rm -f $CSV
+			medir_tamanos $CSV 5 0 1
+			medir_tamanos $CSV 5 2 1
+			# Entre paréntesis (otro proceso de bash), para que la afinidad de
+			# OpenMP no afecte a las medidas del tipo siguiente
+			(entorno_omp static close; medir_tamanos $CSV 5 1 12) || exit 1
+			echo "== $tipo"
+			desglose $CSV | tee $DIR_RESULTADOS/precision_${tipo}_desglose.csv
+		done
+		;;
 	*)
-		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos|gpu_vecinos|sistemas_trabajo|sistemas_crecientes"
+		echo "Uso: $0 calibracion|referencia|referencia_sistemas|omp_hilos|omp_reparto|omp_anidado|omp_afinidad|gpu_bloques|gpu_puntos|gpu_vecinos|sistemas_trabajo|sistemas_crecientes|precision"
 		exit 1
 		;;
 esac
