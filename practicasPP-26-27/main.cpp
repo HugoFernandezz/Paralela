@@ -23,7 +23,7 @@ static void mostrar_uso(const char *programa)
 	printf("\t\t-u\t\tOpenMP con collapse: une los bucles de puntos y derivadas\n");
 	printf("\t\t-r\t\tcompara el resultado con el de la version secuencial\n");
 	printf("\t\t-b BLOQUE\thilos por bloque en la GPU (por defecto %d)\n", TAM_BLOQUE_POR_DEFECTO);
-	printf("\t\t-k VECINOS\tque comparten los hilos vecinos en la GPU: 0 el punto (por defecto), 1 la derivada\n");
+	printf("\t\t-k VECINOS\tque comparten los hilos vecinos en la GPU: 0 el punto, 1 la derivada (por defecto %d)\n", VECINOS_POR_DEFECTO);
 	printf("\t\t-d\t\tmuestra las funciones y los puntos leídos\n");
 	printf("\t\t-v\t\tOutput version information and exit\n");
 	printf("\t\t-h\t\tmuestra esta ayuda y termina\n");
@@ -104,7 +104,7 @@ static void escribir_fila_csv(const char *csv, const char *fichero, const Parame
 int main (int argc, char **argv){
 
 	char c;
-	int i, data_print = 0, unir_bucles = 0, comparar = 0, correcto = 1, vecinos = VECINOS_MISMO_PUNTO;
+	int i, data_print = 0, unir_bucles = 0, comparar = 0, correcto = 1, vecinos = VECINOS_POR_DEFECTO;
 	TYPE_DATA mode, blockSize, th, th_interno = 0;
 	char variante[MAX_CADENA] = "-";	// versión de OpenMP o de la GPU, para el CSV
 	const char *fichero = NULL, *texto_generador = NULL, *fichero_csv = NULL;

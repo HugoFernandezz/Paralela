@@ -587,6 +587,30 @@ Medianas de 5 repeticiones. Datos completos en `resultados/gpu_*.csv`. El total 
 
 ---
 
+## Resultados de B2-opt
+
+### Optimización 1: hilos vecinos con la misma derivada
+
+Validada con `-r`: 0 valores distintos. Medianas de 5 repeticiones, en `resultados/gpu_vecinos.csv`.
+
+**Tiempo del kernel (ms), antes → después:**
+
+| Tamaño | Bloque 32 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|
+| Pequeño | 6,5 → 1,9 | 7,0 → 1,9 | 7,2 → 1,9 | 6,7 → 1,9 | 5,6 → 2,1 | 6,1 → 2,1 |
+| Mediano | 61,1 → 20,1 | 82,1 → 13,1 | 85,5 → 13,0 | 76,7 → 13,2 | 69,6 → 13,6 | 70,8 → 14,6 |
+| Grande | 95,0 → 27,1 | 421 → 19,7 | 446 → 19,9 | 303 → 21,0 | 376 → 22,0 | 316 → 22,6 |
+
+- **Mejora del kernel,** comparando el mejor bloque de cada versión: 3,0 veces (pequeño), 4,7 (mediano) y 4,8 (grande).
+- **Total con bloques de 64:** 3,4 ms, 18,3 ms y 46,6 ms. Speedup de 261, 295 y 111 frente a la versión secuencial.
+- **Por qué mejora.** Los hilos de un mismo grupo de 32 leen los mismos exponentes y coeficientes, y además no divergen. El experimento no separa los dos efectos.
+- **El tamaño de bloque casi deja de importar** entre 64 y 1024 (menos de un 16 %). Eso es coherente con que el problema del kernel base fueran los accesos dispersos al gradiente.
+- **Con 10 000 puntos** (bloque de 256) el kernel baja de 1260 ms a 94 ms, y ya no crece más que el trabajo: 7 veces más tiempo que con 1000 puntos.
+- **Nuevo cuello de botella.** En el caso grande, copiar los datos a la GPU (24,5 ms) ya es el 53 % del total.
+- **Valores por defecto nuevos:** `-k 1` y bloques de 64. Los barridos `gpu_bloques` y `gpu_puntos` fijan `-k 0`, para seguir midiendo el kernel base.
+
+---
+
 ## Tamaños de referencia (fase A4)
 
 **Calibración en luna** (secuencial, s = 4, una ejecución; `resultados/calibracion.csv`):

@@ -213,14 +213,14 @@ case "$1" in
 		done
 		resumir omp_afinidad
 		;;
-	# Barridos de CUDA (fase B2)
+	# Barridos de CUDA (fase B2). Miden el kernel base, sin optimizar: -k 0
 	gpu_bloques)
 		# Tamaño de bloque en los tres tamaños de problema
 		CSV=$DIR_RESULTADOS/gpu_bloques.csv
 		rm -f $CSV
 		medir_tamanos $CSV 5 0 1
 		for b in 32 64 128 256 512 1024; do
-			medir_tamanos $CSV 5 2 1 -b $b
+			medir_tamanos $CSV 5 2 1 -b $b -k 0
 		done
 		desglose $CSV | tee $DIR_RESULTADOS/gpu_bloques_desglose.csv
 		;;
@@ -232,7 +232,7 @@ case "$1" in
 		PUNTOS="1 10 100 1000 10000"
 		for p in $PUNTOS; do
 			medir $CSV 5 0 1 300 1 3000 $p
-			medir $CSV 5 2 1 300 1 3000 $p
+			medir $CSV 5 2 1 300 1 3000 $p -b 256 -k 0
 		done
 		# OpenMP al final, para que su afinidad no afecte a las otras medidas.
 		# Con collapse, que también reparte trabajo cuando hay un solo punto.

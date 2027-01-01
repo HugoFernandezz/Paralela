@@ -71,11 +71,13 @@ typedef struct {
 
 // Valores por defecto de las opciones -t y -b de main.cpp
 #define HILOS_POR_DEFECTO 1
-#define TAM_BLOQUE_POR_DEFECTO 256
+#define TAM_BLOQUE_POR_DEFECTO 64
 
-// Qué comparten los hilos vecinos en la GPU (opción -k, decisiones 20 y 23)
+// Qué comparten los hilos vecinos en la GPU (opción -k, decisiones 20 y 23).
+// Por defecto, la derivada: con bloques de 64 es lo más rápido en luna
 #define VECINOS_MISMO_PUNTO 0
 #define VECINOS_MISMA_DERIVADA 1
+#define VECINOS_POR_DEFECTO VECINOS_MISMA_DERIVADA
 
 // Error máximo admitido al comparar con la versión secuencial (opción -r).
 // Un float tiene unas 7 cifras, y cada suma acumula redondeo (decisión 5)
